@@ -122,7 +122,7 @@ commit message、PR title / body、Issue 文本都是**公开文本**——commi
 
    **私有仓库例外（2026-11-23 用户立）**：`gh repo view --json isPrivate` 为 true 的仓库**不放任何许可协议**——**9b（创建 LICENSE）跳过、9n（CONTRIBUTING）跳过、9a 的版权段只写版权行与项目地址（不写许可证、不链 `LICENSE.md`）、9g 只校 README**，其余步骤（README 双语、About、VERSION/CHANGELOG、cache、敏感扫描）照做。**若私有仓里已经有 `LICENSE` / `LICENSE.md` / `LICENSE.txt` / `COPYING` / `NOTICE`，直接删掉并在汇报里写明删了哪个**——这是「不许放」，不是「放错类型」，不用征求确认。
 
-   **例外（跳过整个第 9 步）**：若当前仓库根目录名（`basename "$(git -C <目标工作区> rev-parse --show-toplevel)"`）为 `carboncmdr`——这是 GitHub 账号同名 Profile 仓库，仅含一个 `README.md` 用于在 GitHub 个人主页展示，非常规项目——**直接跳过本步全部检测（9a/9b/9c/9d/9e/9f/9g/9h/9i/9j/9k/9l/9m）与 `.commit-cache.md` 缓存读写**，不做任何 README/LICENSE/About 补全，直接进入第 10 步（自动衔接发版检测；无 `VERSION` 体系、不满足条件即跳过）与第 11 步汇报。
+   **例外（跳过整个第 9 步）**：若**仓库名**为 `carboncmdr`——判据取 `basename "$(git -C <目标工作区> remote get-url origin)"` 去掉 `.git` 后缀（**不要用本机目录名判定**：目录名与远端仓库名可能不一致，2026-12-14 实测 `~/Developer/xhqing` 目录对应 `carboncmdr/carboncmdr`，按旧口径会把 Profile 仓库当常规项目、给它补 LICENSE）——这是 GitHub 账号同名 Profile 仓库，仅含一个 `README.md` 用于在 GitHub 个人主页展示，非常规项目——**直接跳过本步全部检测（9a/9b/9c/9d/9e/9f/9g/9h/9i/9j/9k/9l/9m）与 `.commit-cache.md` 缓存读写**，不做任何 README/LICENSE/About 补全，直接进入第 10 步（自动衔接发版检测；无 `VERSION` 体系、不满足条件即跳过）与第 11 步汇报。
 
    **9a. README 标配**（标记 `readme-standard`）：`README.md` 英文版 + `README_cn.md` 中文版，两版顶部 LOGO/徽章块一致并互链（英文版 `[简体中文](README_cn.md)`、中文版 `[English](README.md)`），底部有版权与许可证 + 署名方式 + 项目地址引用段。
    - **双语**：无 `README.md` → 创建英文版最小 README；无 `README_cn.md` → 基于 `README.md` 翻译创建中文版。
@@ -216,7 +216,7 @@ commit message、PR title / body、Issue 文本都是**公开文本**——commi
      3. 该版本已发布 → 查仓库里**该版本 tag 之后是否有新提交**：先确保本地有该 tag（`git -C <目标工作区> fetch --tags`，浅克隆 / 未 fetch 标签时必要），再 `git -C <目标工作区> rev-list --count <实际tag>..HEAD`，结果 > 0 → 有新提交；结果 = 0 → 该版本发布后无改动，正常通过。
      4. 两者同时满足 → **代码有前进**：按上条分流报告——含 fix / feat 前缀的提交 → 报「版本滞后 N 个待发布提交」（当前 VERSION / 最新已发布版本 / 待发布提交数），由第 10 步自动衔接发版链（2026-10-02 起）；均为非功能类 → 报「非功能类新提交 N 个，不发版、无需处理」（2026-10-13 起）。**本步不改文件、不就地 bump。**
    - **不写缓存标记**：版本滞后状态随每次提交 / 每次发版动态变化，**每次 `/commit` 都要重新查**，故 `.commit-cache.md`**不写 `version-staleness` 标记**、永不跳过本步。
-   - **例外**：当前仓库根目录名为 `carboncmdr`（Profile 仓库）→ 随第 9 步开头例外整个跳过，9j 不例外。
+   - **例外**：当前仓库名为 `carboncmdr`（Profile 仓库）→ 随第 9 步开头例外整个跳过，9j 不例外。
 
    **9k. 版本号一致性检测与同步**（不写缓存标记、每次 `/commit` 必查）：检测 `VERSION` 与项目里各处版本号是否**横向一致**——`VERSION` 是唯一权威源（对齐全局 `~/.pi/agent/docs/workflows/release.md`「版本信息一致性」规则），其余涉及版本号的文件若与 `VERSION` 不一致，则**以 `VERSION` 为准自动同步**（不动 `VERSION` 自身）。与 9j 互补：9j 管纵向（`VERSION` 是否落后于已发布进度、必要时向上 bump 并同步各文件），本步管横向（`VERSION` 与各文件版本号是否对齐、以 `VERSION` 为准补齐）；两者都在 push 之后、都不阻塞、都不写缓存标记、都每次必查。**本步排在 9j 之后**：若 9j 已 bump `VERSION` 并同步各文件，则本步复查时各处应已一致、无需再改；若 9j 未触发（`VERSION` 未滞后），但某文件版本号偏离了 `VERSION`（典型如手动改了 `VERSION` 但 `package.json` / `CHANGELOG` 未跟上），则由本步补齐。
    - **触发 / 前置**：项目根有 `VERSION` 文件（本步只比对本地文件，**不要求** `origin` / `gh` / push 成功——push 失败也照常检测）。无 `VERSION` → 跳过、不记录、不同步。`carboncmdr` Profile 仓库随第 9 步开头例外整个跳过。

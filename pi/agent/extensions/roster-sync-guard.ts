@@ -33,8 +33,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 const CHECKER = join(homedir(), ".pi", "agent", "patch", "roster-sync", "roster-sync-check.py");
 const REGISTRY = join(homedir(), ".pi", "agent", "docs", "agents-registry.md");
 const KIT_DIRS = [
-	join(homedir(), "Developer", "assistant"),
-	join(homedir(), "Developer", "carboncmdr"),
+	join(homedir(), "Developer", "assistant-agent"),
+	// 名册仓库：GitHub 名为 carboncmdr/carboncmdr，本机目录名仍是 xhqing
+	join(homedir(), "Developer", "xhqing"),
 ];
 
 type Drift = {
@@ -115,7 +116,7 @@ function inject(pi: ExtensionAPI, content: string, triggerTurn: boolean) {
 
 const ADVICE =
 	`按用户 2026-10-26 的规矩，registry 的改动必须在同一批里同步到 carboncmdr 仓库的 README 名册：` +
-	`~/Developer/carboncmdr/README.md 与 README_cn.md 两份都要改（双语文档同步）、改完走 /add → /commit。` +
+	`~/Developer/xhqing/README.md 与 README_cn.md 两份都要改（双语文档同步）、改完走 /add → /commit。` +
 	`有意暂不同步的（如描述语待用户确认）写进 ~/.pi/agent/patch/roster-sync/allowlist.json 并注明理由。`;
 
 export default function (pi: ExtensionAPI) {
