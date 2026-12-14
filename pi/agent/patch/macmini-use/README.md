@@ -25,7 +25,8 @@
 | `~/.pi/agent/extensions/macmini-use/classify.ts` | 纯判定逻辑：macmini 判定、重型命令识别、递归删除识别（`/tmp` 与两个共享目录内放行，根目录禁止） |
 | `~/.pi/agent/extensions/macmini-use/remote.ts` | 远端执行层：路径映射、`ssh mac-mini bash -s`、后台任务、负载脚本 |
 | `~/.pi/agent/skills/macmini-use/SKILL.md` | 给 AI 的操作手册（判断表、硬约束、常见重活跑法、故障排查） |
-| `~/.pi/agent/patch/macmini-use/test-classify.ts` | 判定逻辑回归测试（49 个用例，`bun` 直接跑） |
+| `~/.pi/agent/patch/macmini-use/test-classify.ts` | 判定逻辑回归测试（51 个用例，`bun` 直接跑） |
+| `~/.pi/agent/patch/macmini-use/test-nightgate.ts` | 夜间禁时段的时段判定回归测试（边界 / 返回值，`bun` 直接跑） |
 | `~/.pi/agent/patch/macmini-use/test-remote.ts` | 远端连通性冒烟测试（需要能 ssh mac-mini） |
 
 扩展目录是「目录 + index.ts」形态，`classify.ts` / `remote.ts` 不会被当成独立扩展加载。
@@ -72,6 +73,9 @@ load 变化），因此不会每轮破坏 prompt 缓存。内容口径：本机 
 ```bash
 # 判定逻辑（不联网）
 bun ~/.pi/agent/patch/macmini-use/test-classify.ts
+
+# 夜间禁时段边界（不联网）
+bun ~/.pi/agent/patch/macmini-use/test-nightgate.ts
 
 # 远端连通性与后台任务（需要 ssh mac-mini）
 bun ~/.pi/agent/patch/macmini-use/test-remote.ts
