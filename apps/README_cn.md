@@ -75,7 +75,7 @@ apps/
 ## 新机器恢复步骤
 
 ```bash
-git clone https://github.com/xhqing/agents-infra.git ~/Developer/agents-infra
+git clone https://github.com/carboncmdr/agents-infra.git ~/Developer/agents-infra
 cd ~/Developer/agents-infra/apps
 ./install.sh          # 复制配置 + 写回 UserDefaults + cmux reload-config
 ```
@@ -144,7 +144,7 @@ cd ~/Developer/agents-infra/apps
 
 ## 版权与署名
 
-本项目是 [agents-infra](https://github.com/xhqing/agents-infra) 的一部分，以
+本项目是 [agents-infra](https://github.com/carboncmdr/agents-infra) 的一部分，以
 [MIT 许可证](../LICENSE.md) 发布。
 
-Copyright (c) 2026 xhqing and contributors。
+Copyright (c) 2026 carboncmdr and contributors。

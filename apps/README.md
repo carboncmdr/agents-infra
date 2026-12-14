@@ -79,7 +79,7 @@ be written twice, once per file.
 ## Restoring on a new machine
 
 ```bash
-git clone https://github.com/xhqing/agents-infra.git ~/Developer/agents-infra
+git clone https://github.com/carboncmdr/agents-infra.git ~/Developer/agents-infra
 cd ~/Developer/agents-infra/apps
 ./install.sh          # copy configs into place + UserDefaults write-back + cmux reload-config
 ```
@@ -159,7 +159,7 @@ non-empty `password` / `token` / `secret` / `apiKey` field (including `cmux.json
 
 ## License & Attribution
 
-Part of [agents-infra](https://github.com/xhqing/agents-infra), released under the
+Part of [agents-infra](https://github.com/carboncmdr/agents-infra), released under the
 [MIT License](../LICENSE.md).
 
-Copyright (c) 2026 xhqing and contributors.
+Copyright (c) 2026 carboncmdr and contributors.
