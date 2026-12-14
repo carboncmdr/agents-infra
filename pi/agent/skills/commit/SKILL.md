@@ -122,7 +122,7 @@ commit message、PR title / body、Issue 文本都是**公开文本**——commi
 
    **私有仓库例外（2026-11-23 用户立）**：`gh repo view --json isPrivate` 为 true 的仓库**不放任何许可协议**——**9b（创建 LICENSE）跳过、9n（CONTRIBUTING）跳过、9a 的版权段只写版权行与项目地址（不写许可证、不链 `LICENSE.md`）、9g 只校 README**，其余步骤（README 双语、About、VERSION/CHANGELOG、cache、敏感扫描）照做。**若私有仓里已经有 `LICENSE` / `LICENSE.md` / `LICENSE.txt` / `COPYING` / `NOTICE`，直接删掉并在汇报里写明删了哪个**——这是「不许放」，不是「放错类型」，不用征求确认。
 
-   **例外（跳过整个第 9 步）**：若**仓库名**为 `carboncmdr`——判据取 `basename "$(git -C <目标工作区> remote get-url origin)"` 去掉 `.git` 后缀（**不要用本机目录名判定**：目录名与远端仓库名可能不一致，2026-12-14 实测 `~/Developer/xhqing` 目录对应 `carboncmdr/carboncmdr`，按旧口径会把 Profile 仓库当常规项目、给它补 LICENSE）——这是 GitHub 账号同名 Profile 仓库，仅含一个 `README.md` 用于在 GitHub 个人主页展示，非常规项目——**直接跳过本步全部检测（9a/9b/9c/9d/9e/9f/9g/9h/9i/9j/9k/9l/9m）与 `.commit-cache.md` 缓存读写**，不做任何 README/LICENSE/About 补全，直接进入第 10 步（自动衔接发版检测；无 `VERSION` 体系、不满足条件即跳过）与第 11 步汇报。
+   **例外（跳过整个第 9 步）**：若**仓库名**为 `carboncmdr`——判据取 `basename "$(git -C <目标工作区> remote get-url origin)"` 去掉 `.git` 后缀（**不要用本机目录名判定**：目录名与远端仓库名可能不一致——本机目录 2026-12-14 前叫 `~/Developer/xhqing`、对应 `carboncmdr/carboncmdr`，按旧口径会把 Profile 仓库当常规项目、给它补 LICENSE）——这是 GitHub 账号同名 Profile 仓库，仅含一个 `README.md` 用于在 GitHub 个人主页展示，非常规项目——**直接跳过本步全部检测（9a/9b/9c/9d/9e/9f/9g/9h/9i/9j/9k/9l/9m）与 `.commit-cache.md` 缓存读写**，不做任何 README/LICENSE/About 补全，直接进入第 10 步（自动衔接发版检测；无 `VERSION` 体系、不满足条件即跳过）与第 11 步汇报。
 
    **9a. README 标配**（标记 `readme-standard`）：`README.md` 英文版 + `README_cn.md` 中文版，两版顶部 LOGO/徽章块一致并互链（英文版 `[简体中文](README_cn.md)`、中文版 `[English](README.md)`），底部有版权与许可证 + 署名方式 + 项目地址引用段。
    - **双语**：无 `README.md` → 创建英文版最小 README；无 `README_cn.md` → 基于 `README.md` 翻译创建中文版。

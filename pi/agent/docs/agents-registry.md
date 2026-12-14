@@ -125,7 +125,7 @@
 - **已取消 / 已退役的子项目（不再维护）**：GitComic、agent-team-playbook-src（Wright）；zcode-cli、zcode-vsce、cmux-launcher（Atlas）；channels-watch（Atlas，2026-10-17 退役）；ResourceMonitor（Alfred）；CyberRipple——本地项目资料删除，GitHub 远端仓库保留为存档（CyberRipple 原未建远端仓库，其组织总览内容已并入 `carboncmdr` 主页 README）。**blog 已于 2026-11-11 由 Kit 移交 social-agent（Gatsby）、恢复为活跃子项目**，见上方映射表。**android-cmux**（Atlas，2026-12-04 用户决定注销、不再维护）：cmux 的 Android 客户端（2026-11-17 建立），GitHub 仓库 `github.com/carboncmdr/android-cmux` 保留为存档、不再更新，本地目录 `~/Developer/android-cmux` 保留但不再维护。
 - **dotfiles（Kit，2026-11-16 退役）**：内容整体迁入 agents-infra 的 `apps/`（理由：ghostty 与 cmux 是 agent 运行所依赖的终端，配置错了所有 agent 一起错，属基础设施）。软链目标随之改为 `~/Developer/agents-infra/apps/...`；仓库 `github.com/carboncmdr/dotfiles` 保留为存档、不再更新。
 
-**名册同步（2026-10-26 用户立，硬性规定 + 工具强制）**：本文件任何改动——新增 / 删除 Agent 项目、子项目新增 / 删除 / 归属变更、Agent 迁机（宿主机归属变化）——必须**在同一批改动里**同步更新 `carboncmdr` 仓库（本机目录 `~/Developer/xhqing`，账号名与目录名不同，别写错）README 的名册表格，也就是「Subprojects (🌐 public · 🔒 private)」那张表（**英文 `README.md` 与中文 `README_cn.md` 两份都要改**，双语文档同步）。不是「下次顺手改」，而是和 registry 改动一起做完。
+**名册同步（2026-10-26 用户立，硬性规定 + 工具强制）**：本文件任何改动——新增 / 删除 Agent 项目、子项目新增 / 删除 / 归属变更、Agent 迁机（宿主机归属变化）——必须**在同一批改动里**同步更新 `carboncmdr` 仓库（本机目录 `~/Developer/carboncmdr`，2026-12-15 起账号名与目录名一致）README 的名册表格，也就是「Subprojects (🌐 public · 🔒 private)」那张表（**英文 `README.md` 与中文 `README_cn.md` 两份都要改**，双语文档同步）。不是「下次顺手改」，而是和 registry 改动一起做完。
 
 - **谁做**：名册归 Kit（assistant）负责，但**改动 registry 的那个会话有责任同批补齐**（或当场交给 Kit 处理），不得留到下一次。
 - **名册实时同步、不再逐次询问（2026-10-31 用户立，修订）**：名册就是本文件两张表的公开镜像——registry 改了什么，名册就同批改成什么，**不用问用户、不用等确认**。描述语由 Kit 按仓库实际情况直接撰写：一句话说清「它是什么 / 解决什么问题」，不夸大、不写与仓库无关的内容、不泄露个人信息与凭证。
