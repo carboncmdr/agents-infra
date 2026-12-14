@@ -172,12 +172,14 @@ export interface DeleteHit {
 }
 
 /**
- * 允许 macmini 自由改删的共享目录（2026-11-05 用户立）。
+ * 允许 macmini 自由改删的共享目录（2026-11-05 用户立，2026-12-04 修订）。
  *
- * 这两个目录是团队最不可重建的东西，所以放行的同时配了「改前快照」机制：写入 / 删除前
- * 必须有一次新鲜快照（`~/.pi/agent/patch/dev-snapshots/dev-snapshots.py`），由 pi 扩展
- * `snapshot-guard.ts` 在两侧会话里强制；快照令牌放在 `~/.dev/private/.state/`，随
- * Syncthing 同步，所以任一侧做的快照另一侧也认。
+ * 两个目录都允许改删**内容**，但保护方式不同（与 `snapshot-guard.ts` 一致，两边不能脱钩）：
+ * - `~/.dev/private`：私有内容本体、无法从 GitHub 重建，所以改删前必须有一次新鲜快照
+ *   （`~/.pi/agent/patch/dev-snapshots/dev-snapshots.py`）。
+ * - `~/.pi/agent`：2026-12-04 用户改规——以 agents-infra 的 GitHub 镜像兜底，不再要求快照，
+ *   提交历史就是回滚依据。
+ *
  * 注意：目录**本身**永远不许删，只允许改删里面的内容。
  */
 export const MUTABLE_ROOTS = ["/Users/mac/.pi/agent", "/Users/mac/.dev/private"];

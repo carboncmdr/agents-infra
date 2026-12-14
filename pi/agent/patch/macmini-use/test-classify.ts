@@ -76,7 +76,10 @@ del("在仓库里删相对路径", "rm -rf build", "/Users/mac/Developer/x", tru
 del("删仓库绝对路径", "rm -rf /Users/mac/Developer/x/tmp/cache", "/tmp", true);
 del("删 ~/Developer", "rm -r ~/Developer/x/tmp/cache", "/tmp", true);
 del("非递归 rm -f", "rm -f notes.md", "/Users/mac/Developer/x", false);
-del("删本机 .pi", "rm -rf /Users/mac/.pi/agent/tmp/foo", "/tmp", true);
+// 2026-12-04 用户改规：`~/.pi/agent` 以 GitHub 镜像兜底、不再要求快照，目录内改删放行；但两个根都不许删。
+del("删本机 .pi 里的东西（目录内可改删）", "rm -rf /Users/mac/.pi/agent/tmp/foo", "/tmp", false);
+del("删本机 .pi 根（任何情况都拦）", "rm -rf /Users/mac/.pi/agent", "/tmp", true);
+del("删本机 .dev/private 根（任何情况都拦）", "rm -rf ~/.dev/private", "/tmp", true);
 
 // ---- 指令里的重型特征（定向提醒用） ----
 const sig = (name: string, prompt: string, expected: boolean): void => {
