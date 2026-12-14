@@ -59,7 +59,7 @@ agents-infra 是**多智能体团队「共享能力层」的开源镜像**。用
 克隆下来直接读——文档与技能都是自包含的 Markdown，脚本是纯 Python / shell：
 
 ```bash
-git clone https://github.com/xhqing/agents-infra.git
+git clone https://github.com/carboncmdr/agents-infra.git
 cd agents-infra
 ls pi/agent/skills        # 每个目录一个技能，内含 SKILL.md
 cat pi/agent/AGENTS.md    # 这些技能所遵循的工作规则

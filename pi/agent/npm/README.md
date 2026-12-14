@@ -20,7 +20,7 @@
 
 ## 迁移到新机器
 
-1. **装 pi 本体**：本机使用 fork `github.com/xhqing/pi`（git 克隆 `~/Developer/pi`），
+1. **装 pi 本体**：本机使用 fork `github.com/carboncmdr/pi`（git 克隆 `~/Developer/pi`），
    从该仓库 Releases 下载 `pi-coding-agent-<版本>.tgz` 后 `npm install -g <tarball>` 安装；
    当前版本 **v0.0.4**（2026-10-11 时点；升级 pi 后请顺手更新此数）。
 2. **恢复第三方包**：按 `PACKAGES.md` 逐个安装（精确版本），例如：

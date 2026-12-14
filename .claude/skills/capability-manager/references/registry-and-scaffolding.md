@@ -91,7 +91,7 @@ gh repo edit --description "<English summary> | <简体中文摘要>" \
 ```
 
 - **description 中英双语**：英文部分以美式英文为主、中文部分以简体中文为主，用 ` | ` 分隔，总长 < 350 字符。
-- **FUNDING.yml**：**只放一份**在 `xhqing/.github` 仓库（内容 `github: xhqing`），作为所有仓库的默认 Sponsor 配置。**不要**在每个 agent 项目里放 `.github/`。
+- **FUNDING.yml**：**只放一份**在 `carboncmdr/.github` 仓库（内容 `github: carboncmdr`），作为所有仓库的默认 Sponsor 配置。**不要**在每个 agent 项目里放 `.github/`。
 
 ## 完成后的闭环
 

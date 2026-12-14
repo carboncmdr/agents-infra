@@ -62,7 +62,7 @@ Nothing under `pi/agent/` is a running dependency: the team loads `~/.pi/agent/`
 Clone and read — the docs and skills are self-contained Markdown, and the scripts are plain Python/shell:
 
 ```bash
-git clone https://github.com/xhqing/agents-infra.git
+git clone https://github.com/carboncmdr/agents-infra.git
 cd agents-infra
 ls pi/agent/skills        # one directory per skill, each with SKILL.md
 cat pi/agent/AGENTS.md    # the working rules these skills operate under
