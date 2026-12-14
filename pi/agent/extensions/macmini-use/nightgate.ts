@@ -1,7 +1,8 @@
 /**
- * macmini 夜间禁用（2026-12-07 用户立）：北京时间 21:30 – 次日 09:30 禁止使用 macmini。
+ * macmini 夜间禁用（2026-12-07 用户立，2026-12-14 改时段）：北京时间 01:00 – 08:00 禁止使用 macmini。
  *
- * 用户原话：「北京时间晚上21:30到第二天早上09:30禁止使用macmini」。
+ * 沿革：2026-12-07 用户立「北京时间晚上21:30到第二天早上09:30禁止使用macmini」，
+ * 2026-12-14 用户把窗口收窄为 01:00 – 08:00（凌晨才停、早上早点放开）。
  *
  * 适用范围：不发起任何新的 macmini 操作——`macmini_run`（同步 / 后台）、`macmini_status`、
  * `ssh mac-mini …`、本地 `macmini` CLI（macmini-tmux 的 ssh 封装）。一句话：夜里不往那台机器派活。
@@ -11,20 +12,25 @@
  * 已经开出去的东西收干净；不放行的话，夜间一旦发现后台任务要停，就再也停不掉。
  *
  * 时间口径：北京时间 = UTC+8（中国无夏令时），用固定偏移算，不依赖本机时区设置。
- * 边界：21:30 进入禁区（含），次日 09:30 解禁（不含）——即 [21:30, 24:00) ∪ [00:00, 09:30)。
+ * 边界：01:00 进入禁区（含），08:00 解禁（不含）——即 [01:00, 08:00)。
+ * 窗口形态：代码按「起点 ≥ 终点即跨午夜」通用处理（旧时段 21:30–09:30 就是跨午夜形态），
+ * 改时段只需动下面两个常量与标签。
  *
  * 没有 AI 端逃生门：夜间确实要用 macmini，只能由用户本人手敲 `/macmini` 或在终端自行操作；
  * AI 不得用任何标记绕过（2026-12-07 用户立规时就没给例外）。
  */
 
-/** 禁时段起点（北京时间的分钟数）：21:30 = 1290。 */
-export const NIGHT_START_MIN = 21 * 60 + 30;
+/** 禁时段起点（北京时间的分钟数）：01:00 = 60。 */
+export const NIGHT_START_MIN = 1 * 60;
 
-/** 禁时段终点（北京时间的分钟数）：09:30 = 570。 */
-export const NIGHT_END_MIN = 9 * 60 + 30;
+/** 禁时段终点（北京时间的分钟数）：08:00 = 480。 */
+export const NIGHT_END_MIN = 8 * 60;
+
+/** 禁时段是否跨午夜（起点 ≥ 终点即跨，如 21:30–09:30；01:00–08:00 不跨）。 */
+const SPANS_MIDNIGHT = NIGHT_START_MIN >= NIGHT_END_MIN;
 
 /** 禁时段的人类可读标签（提示文案里共用，避免各处写法漂移）。 */
-export const NIGHT_WINDOW_LABEL = "北京时间 21:30–次日 09:30";
+export const NIGHT_WINDOW_LABEL = "北京时间 01:00–08:00";
 
 /** 北京时间固定偏移（毫秒）。 */
 const BEIJING_OFFSET_MS = 8 * 3_600_000;
@@ -44,17 +50,21 @@ export function beijingClock(now: number = Date.now()): BeijingClock {
 	return { minutes: h * 60 + m, text: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` };
 }
 
-/** 是否处于夜间禁时段（21:30 含、次日 09:30 不含）。 */
+/** 是否处于夜间禁时段（01:00 含、08:00 不含）。 */
 export function inNightWindow(now: number = Date.now()): boolean {
 	const { minutes } = beijingClock(now);
-	return minutes >= NIGHT_START_MIN || minutes < NIGHT_END_MIN;
+	return SPANS_MIDNIGHT
+		? minutes >= NIGHT_START_MIN || minutes < NIGHT_END_MIN
+		: minutes >= NIGHT_START_MIN && minutes < NIGHT_END_MIN;
 }
 
 /** 夜间说明：现在几点、距解禁还有多久（只在夜间用）。 */
 export function nightNote(now: number = Date.now()): string {
 	const { minutes, text } = beijingClock(now);
 	const remain =
-		minutes >= NIGHT_START_MIN ? 24 * 60 - minutes + NIGHT_END_MIN : NIGHT_END_MIN - minutes;
+		SPANS_MIDNIGHT && minutes >= NIGHT_START_MIN
+			? 24 * 60 - minutes + NIGHT_END_MIN
+			: NIGHT_END_MIN - minutes;
 	const h = Math.floor(remain / 60);
 	const m = remain % 60;
 	const left = h > 0 ? `${h} 小时 ${m} 分` : `${m} 分钟`;

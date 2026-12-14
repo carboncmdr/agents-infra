@@ -45,8 +45,8 @@ README 的 Type 徽章，不看项目名是否以 `Agent` 结尾**，所以徽�
 路径可用环境变量覆盖（默认值见下）：PI_AGENTS_REGISTRY / PI_ROSTER_README /
 PI_ROSTER_README_CN / PI_ROSTER_ALLOWLIST。
 
-注意：本脚本只查「名字集合」，不查**描述文字**、也不查 Host machine 列——那两样
-靠人（Host 变更如 Mark 迁回本机，属 registry 宿主机段落，需手工同步）。
+注意：本脚本只查「名字集合」，不查**描述文字**——措辞、口径、列举项的变化靠人同步。
+名册的 Host machine 列已于 2026-12-14 按用户要求删除，宿主机归属只在 registry 记录。
 """
 
 from __future__ import annotations
@@ -59,8 +59,10 @@ from pathlib import Path
 
 HOME = Path.home()
 DEFAULT_REGISTRY = HOME / ".pi" / "agent" / "docs" / "agents-registry.md"
-DEFAULT_README = HOME / "Developer" / "carboncmdr" / "README.md"
-DEFAULT_README_CN = HOME / "Developer" / "carboncmdr" / "README_cn.md"
+# 名册仓库：GitHub 仓库名是 carboncmdr/carboncmdr，但本机目录名仍是 xhqing
+# （2026-12-14 修正：此前误写成 ~/Developer/carboncmdr，导致默认路径不存在、检查静默跳过）
+DEFAULT_README = HOME / "Developer" / "xhqing" / "README.md"
+DEFAULT_README_CN = HOME / "Developer" / "xhqing" / "README_cn.md"
 DEFAULT_ALLOWLIST = Path(__file__).resolve().parent / "allowlist.json"
 
 
@@ -115,23 +117,22 @@ def parse_registry(text: str) -> dict:
 # README 名册解析
 # --------------------------------------------------------------------------- #
 def parse_readme(text: str) -> dict:
-    """返回 {"agents": {project: {"host": str|None, "subs": set(repo)}}, "order": [...]}。"""
+    """返回 {"agents": {project: {"subs": set(repo)}}, "order": [...]}。"""
     agents: dict[str, dict] = {}
     order: list[str] = []
     for row in re.findall(r"<tr>(.*?)</tr>", text, re.S):
         cells = re.findall(r"<td>(.*?)</td>", row, re.S)
-        if len(cells) < 4:
+        if len(cells) < 3:
             continue
         first = cells[0]
         m = re.search(r"https://github\.com/carboncmdr/([A-Za-z0-9_.-]+)", first)
         if not m:
             continue
         project = m.group(1)
-        host = re.sub(r"<[^>]+>", "", cells[2]).strip() or None
         # 子项目可能挂在其它 owner 下（如 herdrdev/herdr-core），集合比对只取仓库名。
         subs = set(re.findall(r"https://github\.com/[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+)", cells[-1]))
         subs.discard(project)
-        agents[project] = {"host": host, "subs": subs}
+        agents[project] = {"subs": subs}
         order.append(project)
     return {"agents": agents, "order": order}
 

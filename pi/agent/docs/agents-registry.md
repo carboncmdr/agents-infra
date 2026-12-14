@@ -80,7 +80,7 @@
 
 **子项目映射（完整清单，权威）**：当前全部 Agent → 子项目对应关系如下表，新增 / 变更子项目时以此表为准，并同步更新对应 Agent 项目 `AGENTS.md` 的「子项目清单」节，保持一致。表中每个子项目根目录都应带**本仓库实体** `AGENTS.md`（项目定位 / 负责 Agent / 会话角色边界 / 规则索引）与 `.pi/APPEND_SYSTEM.md`（本项目硬约束，子项目会话 subLeader / Worker 靠它加载），**不挂软链接、不写跨仓库 `settings.json` 路径**，随仓库提交，见上方规则第 1、2、3 条。
 
-**宿主机归属（2026-10-17 用户立，2026-10-31 修订）**：字面口径是「每个 Agent 只允许存在于一个宿主机」，**2026-11-05 起两台机器各自 clone 所需仓库、不再全量同步**，因此 2026-10-31 起 `carboncmdr` 名册的 Host machine 列统一写 **`macmini&macbook`**。该原则现在的实际含义是「**活跃写操作只在一台机器上做**」（避免同一 git 仓库两边同时写导致 `.git` 冲突），不再是「另一台没有副本」。历史：默认全部在本机（MacBook Air）；**已迁移到 macmini 的**：**Mark**（quant-agent 及当时的三个子项目仓库 Intraday / Swing / gridtrader，2026-10-17 整体迁移；本机已归档 `~/Archive-Migrated/`、不再保留活跃副本）。跨机呼叫已迁移 Agent 的方式见全局 `AGENTS.md`「跨机协作」节。
+**宿主机归属（2026-10-17 用户立，2026-10-31 修订）**：字面口径是「每个 Agent 只允许存在于一个宿主机」，**2026-11-05 起两台机器各自 clone 所需仓库、不再全量同步**；2026-10-31 曾以名册 Host machine 列统一写 `macmini&macbook` 体现这一口径，该列已于 **2026-12-14 按用户要求从名册删除**（太占版面），宿主机归属只在本文档记录。该原则现在的实际含义是「**活跃写操作只在一台机器上做**」（避免同一 git 仓库两边同时写导致 `.git` 冲突），不再是「另一台没有副本」。历史：默认全部在本机（MacBook Air）；**已迁移到 macmini 的**：**Mark**（quant-agent 及当时的三个子项目仓库 Intraday / Swing / gridtrader，2026-10-17 整体迁移；本机已归档 `~/Archive-Migrated/`、不再保留活跃副本）。跨机呼叫已迁移 Agent 的方式见全局 `AGENTS.md`「跨机协作」节。
 
 **Mark 已迁回本机（2026-10-26 用户决定）**：Mark 全部项目（quant-agent 及当时的三个子项目仓库）已由用户从 macmini **拷回本机**，`~/Developer/` 下的本机目录即**权威源**（已逐个核实与本机之外副本同一提交）。macmini 上的同名目录只是普通 clone；**原先的 4 个 Mark 常驻会话已于 2026-11-12 随「macmini 不再保留常驻会话」一并停止**（见全局 `AGENTS.md`「跨机协作」节）。
 
@@ -125,7 +125,7 @@
 - **已取消 / 已退役的子项目（不再维护）**：GitComic、agent-team-playbook-src（Wright）；zcode-cli、zcode-vsce、cmux-launcher（Atlas）；channels-watch（Atlas，2026-10-17 退役）；ResourceMonitor（Alfred）；CyberRipple——本地项目资料删除，GitHub 远端仓库保留为存档（CyberRipple 原未建远端仓库，其组织总览内容已并入 `carboncmdr` 主页 README）。**blog 已于 2026-11-11 由 Kit 移交 social-agent（Gatsby）、恢复为活跃子项目**，见上方映射表。**android-cmux**（Atlas，2026-12-04 用户决定注销、不再维护）：cmux 的 Android 客户端（2026-11-17 建立），GitHub 仓库 `github.com/carboncmdr/android-cmux` 保留为存档、不再更新，本地目录 `~/Developer/android-cmux` 保留但不再维护。
 - **dotfiles（Kit，2026-11-16 退役）**：内容整体迁入 agents-infra 的 `apps/`（理由：ghostty 与 cmux 是 agent 运行所依赖的终端，配置错了所有 agent 一起错，属基础设施）。软链目标随之改为 `~/Developer/agents-infra/apps/...`；仓库 `github.com/carboncmdr/dotfiles` 保留为存档、不再更新。
 
-**名册同步（2026-10-26 用户立，硬性规定 + 工具强制）**：本文件任何改动——新增 / 删除 Agent 项目、子项目新增 / 删除 / 归属变更、Agent 迁机（宿主机归属变化）——必须**在同一批改动里**同步更新 `carboncmdr` 仓库（`~/Developer/carboncmdr`）README 的名册表格，也就是「Subprojects (🌐 public · 🔒 private)」那张表（**英文 `README.md` 与中文 `README_cn.md` 两份都要改**，双语文档同步）。不是「下次顺手改」，而是和 registry 改动一起做完。
+**名册同步（2026-10-26 用户立，硬性规定 + 工具强制）**：本文件任何改动——新增 / 删除 Agent 项目、子项目新增 / 删除 / 归属变更、Agent 迁机（宿主机归属变化）——必须**在同一批改动里**同步更新 `carboncmdr` 仓库（本机目录 `~/Developer/xhqing`，账号名与目录名不同，别写错）README 的名册表格，也就是「Subprojects (🌐 public · 🔒 private)」那张表（**英文 `README.md` 与中文 `README_cn.md` 两份都要改**，双语文档同步）。不是「下次顺手改」，而是和 registry 改动一起做完。
 
 - **谁做**：名册归 Kit（assistant）负责，但**改动 registry 的那个会话有责任同批补齐**（或当场交给 Kit 处理），不得留到下一次。
 - **名册实时同步、不再逐次询问（2026-10-31 用户立，修订）**：名册就是本文件两张表的公开镜像——registry 改了什么，名册就同批改成什么，**不用问用户、不用等确认**。描述语由 Kit 按仓库实际情况直接撰写：一句话说清「它是什么 / 解决什么问题」，不夸大、不写与仓库无关的内容、不泄露个人信息与凭证。
@@ -133,7 +133,7 @@
   - **修订说明**：本条取代 2026-10-26 的两条旧规矩——①「描述语要先问用户」；②「私有仓库默认放空不写」。用户原话（2026-10-31）：「carboncmdr公开名册必须实时同步全局注册表，这个不用问，下次自动同步。」所以**pi-team 的公开项目照常列名册**，不再默认豁免。
   - **私有项目同样列名册，但只写「项目名 + 链接」（2026-11-23 用户立，取代 2026-11-11 的「pi-alt-team 项目不列名册」）**：可见性不影响是否登记，只影响开发路径；私有项目**不介绍内容**（不写题目 / 数据 / 结论 / 客户 / 账户），也不需要逐个项目批准。
 - **工具强制**：pi 端扩展 `~/.pi/agent/extensions/roster-sync-guard.ts`——某次工具调用写到本文件后立即比对，发现名册没跟上就当场插话促其同批补齐；每轮收尾（`agent_settled`）再兜底比一次（Kit 会话注入提醒，其它会话只弹通知）。判定逻辑在 `~/.pi/agent/patch/roster-sync/roster-sync-check.py`（registry 两张表 ↔ 两份 README 名册的集合比对，缺 / 多都报；也可手工随时跑：`python3 ~/.pi/agent/patch/roster-sync/roster-sync-check.py`）。
-- **脚本查不到的部分靠人**：脚本只比「名字集合」，不查描述文字，也不查名册的 **Host machine 列**——迁机改宿主机归属时，README 里对应 Agent 的 Host 列要手工同步。
+- **脚本查不到的部分靠人**：脚本只比「名字集合」，不查描述文字——措辞、口径、列举项的变化要手工同步。
 
 - **子项目清单**：由各 Agent 项目在自己的 `AGENTS.md`（项目根、规则本体）中维护（须与上方「子项目映射」表保持一致）。新增 / 变更子项目时，同步更新映射表与对应 Agent 项目的「子项目清单」节。
 - **边界**：本规则适用于「Agent 项目负责子项目」的情形；当前全部映射见上方「子项目映射」表。
