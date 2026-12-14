@@ -59,10 +59,10 @@ from pathlib import Path
 
 HOME = Path.home()
 DEFAULT_REGISTRY = HOME / ".pi" / "agent" / "docs" / "agents-registry.md"
-# 名册仓库：GitHub 仓库名是 carboncmdr/carboncmdr，但本机目录名仍是 xhqing
-# （2026-12-14 修正：此前误写成 ~/Developer/carboncmdr，导致默认路径不存在、检查静默跳过）
-DEFAULT_README = HOME / "Developer" / "xhqing" / "README.md"
-DEFAULT_README_CN = HOME / "Developer" / "xhqing" / "README_cn.md"
+# 名册仓库：GitHub 仓库名与账号名同为 carboncmdr，本机目录 2026-12-15 起也为 carboncmdr
+# （2026-12-15 起路径与仓库名一致；此前本机目录曾叫 xhqing，误写成 ~/Developer/carboncmdr 会导致默认路径不存在、检查静默跳过）
+DEFAULT_README = HOME / "Developer" / "carboncmdr" / "README.md"
+DEFAULT_README_CN = HOME / "Developer" / "carboncmdr" / "README_cn.md"
 DEFAULT_ALLOWLIST = Path(__file__).resolve().parent / "allowlist.json"
 
 
