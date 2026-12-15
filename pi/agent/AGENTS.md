@@ -256,6 +256,16 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 
 > 完整细则：`~/.pi/agent/docs/operations/safety.md`（「禁止 Agent 自行关闭 xpilot（必须用户授权；已硬拦截并向用户汇报）」节）。
 
+### `~/.agents/` 目录守护：只允许授权写入者（2026-12-15 用户立，内核级拦截）
+
+`~/.agents/` 只允许**授权写入者（cmux / ghostty / pi）**写入，其它程序 / App / 进程一律不许写，含所有层级子目录。
+
+- **预防**：全树置 macOS 不可变标志 `uchg`——任何进程往里写都 `EPERM`，不看进程名、不需 root。
+- **授权**：`guard.py unlock --ttl <秒>` 临时开窗口（只有 `state/agents-guard/policy.json` 里 `authorized` 登记的身份能解锁，其它进程直接被拒）；pi 自己写入时由扩展自动开 60 秒窗口。
+- **巡检**：LaunchAgent 每 60 秒检查，token 到期自动上锁；**无 token 却有人摘了标志** → 重新上锁 + 通知 + 审计；每次上锁记快照，可 `restore` 回滚。
+
+> 完整细则：`~/.pi/agent/docs/operations/safety.md`（「`~/.agents/` 目录守护：只允许授权写入者」节）；实现：`~/.pi/agent/patch/agents-dir-guard/`；pi 端扩展：`~/.pi/agent/extensions/agents-dir-guard.ts`。
+
 ### 密码库与密钥文件不得删除 / 移动（钩子已硬拦截）
 
 KeePass 数据库（`*.kdbx`）与密钥文件（`~/Key/` 下）**丢了就回不来**：内容无法重建，而同步会把本机删除**传到对端**（本地删一下 = 手机和 Mac 同时失去数据）。
