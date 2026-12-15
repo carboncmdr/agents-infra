@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 把 cmux 里的一个已有 tab 搬到指定方向的新分屏（cmux split-off 的封装）。
-# 用法见 -h。
+# cmux split-right：把已有 tab 搬到指定方向的新分屏（cmux split-off 的封装）。
+# 供 pi 的 /split-right 斜杠命令（extensions/split-right.ts）与终端直接使用。用法见 -h。
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
-用法: split-right.sh [left|right|up|down] [选项]
+用法: split-right [left|right|up|down] [选项]
 
 把一个已有 tab 搬到指定方向的新分屏，原 pane 保留其余 tab（不新建空终端）。
 
@@ -17,9 +17,9 @@ usage() {
   -h, --help            打印本帮助
 
 示例:
-  split-right.sh                                   # 当前 tab 搬到右边，焦点跟随
-  split-right.sh left                              # 搬到左边
-  split-right.sh --surface surface:7 --focus false # 搬文档到右边，自己留在原处
+  split-right                                      # 当前 tab 搬到右边，焦点跟随
+  split-right left                                 # 搬到左边
+  split-right --surface surface:7 --focus false    # 搬文档到右边，自己留在原处
 
 退出码: 0 成功 / 2 参数错 / 3 找不到 surface 或 cmux / 4 源 pane 只剩一个 tab / 5 cmux 失败
 EOF
@@ -53,7 +53,7 @@ while [[ $# -gt 0 ]]; do
       focus="$2"; shift 2 ;;
     --dry-run) dry_run="true"; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) usage >&2; die 2 "未知参数：$1" ;;
+    *) printf '未知参数：%s\n\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
