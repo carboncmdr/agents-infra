@@ -122,7 +122,8 @@ def parse_readme(text: str) -> dict:
     order: list[str] = []
     for row in re.findall(r"<tr>(.*?)</tr>", text, re.S):
         cells = re.findall(r"<td>(.*?)</td>", row, re.S)
-        if len(cells) < 3:
+        # 列数不固定：2026-12-15 起名册去掉了 Persona 列（名称改写在职称后），2 列也正常
+        if len(cells) < 2:
             continue
         first = cells[0]
         m = re.search(r"https://github\.com/carboncmdr/([A-Za-z0-9_.-]+)", first)
