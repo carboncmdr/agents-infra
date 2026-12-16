@@ -41,6 +41,17 @@
  *       - 委派工具本身失败（tool_result isError：目标不存在等）→ 撤销对应窗口；
  *       - ask 结束（tool_execution_end）→ 清对应 ask。
  *
+ * ## 2026-12-16 修订（ask 超时后继续等，并点名对方）
+ *
+ * 用户反馈：`agent_call` 的 ask 超时（默认 150 秒）后 footer 提醒立刻消失，但对方其实
+ * 还在干活、随时会回信——用户差点以为没事了就把窗口关掉。要求：这种「仍在等回复」的
+ * 状态要常驻，并写明在等谁（如 `waiting for Atlas response...`）。
+ * 本版：
+ *   1) ask 类调用以「超时」结束时不再销窗，转为 late-wait 窗口（记录对方名，参与 footer）；
+ *   2) footer 有具名等待对象时显示 `waiting for <名字> response...`，否则用通用文案；
+ *   3) late-wait 只在「收到 intercom 回信」或 60 分钟上限（`PI_LATE_WAIT_TTL_MS` 可调）
+ *      时撤销——**用户输入不再清它**（否则用户一提问提醒就消失，等于没有提醒）。
+ *
  * ## 2026-12-04 修订（提醒样式：红方块 → 红色字体）
  *
  * 用户反馈：footer 状态行左右各三个红方块 emoji 太占空间，要求改成红色字体即可。
@@ -77,6 +88,11 @@ const BANNER_TEXT = "background tasks still running, please wait!";
  * 无人回信时不能让提醒一直误导用户。可用 PI_WAIT_BANNER_TTL_MS 覆盖（毫秒）。
  */
 const SEND_TTL_MS = Number(process.env.PI_WAIT_BANNER_TTL_MS) || 15 * 60_000;
+/**
+ * ask 超时后「继续等对方回信」窗口的上限（默认 60 分钟，`PI_LATE_WAIT_TTL_MS` 可覆盖）。
+ * 比 send 窗口长：这类等待有明确对象、对方正在干活，短了就会在对方开会/长任务时误撤。
+ */
+const LATE_WAIT_TTL_MS = Number(process.env.PI_LATE_WAIT_TTL_MS) || 60 * 60_000;
 
 /** 该调用是否属「send 类委派」：发出后等对方回信（不阻塞）。 */
 function isSendLike(toolName: string, input: Record<string, unknown>): boolean {
@@ -90,6 +106,18 @@ function isAskLike(toolName: string, input: Record<string, unknown>): boolean {
 	if (toolName === "agent_call") return input.mode !== "send"; // 默认（未传 mode）= ask
 	if (toolName === "intercom") return input.action === "ask";
 	return false;
+}
+
+/** 等待对象的显示名：`agent_call` 用 name、`intercom` 用 to，取不到就退回 "peer"。 */
+function peerLabel(input: Record<string, unknown>): string {
+	const raw = input.name ?? input.to;
+	const text = typeof raw === "string" ? raw.trim() : "";
+	return text || "peer";
+}
+
+/** ask 结果是否为「等回复超时」——超时说明对方还没回，需要继续等。 */
+function isAskTimeoutText(text: string): boolean {
+	return /超时|timed out|timeout/i.test(text);
 }
 
 /**
@@ -110,6 +138,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	const pendingSends = new Map<string, number>();
 	/** ask 类调用阻塞中（toolCallId）。 */
 	const pendingAsks = new Set<string>();
+	/**
+	 * ask 超时后仍在等回信的窗口（toolCallId → { peer, since }）。
+	 * 与 pendingSends 的区别：这是「调用已经返回、但对方还没回」的状态（2026-12-16）。
+	 */
+	const pendingLateWaits = new Map<string, { peer: string; since: number }>();
 	/** 外部上报的活跃活动来源（source 集合）。 */
 	const activeSources = new Set<string>();
 	/** agent 是否在干活（agent_start..agent_settled 之间）。 */
@@ -118,7 +151,19 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	let latestCtx: ExtensionContext | undefined;
 
 	const hasActivity = (): boolean =>
-		pendingSends.size > 0 || pendingAsks.size > 0 || activeSources.size > 0;
+		pendingSends.size > 0 || pendingAsks.size > 0 || pendingLateWaits.size > 0 || activeSources.size > 0;
+
+	/**
+	 * 状态行文案：有具名等待对象（ask 超时后仍在等回信）时点名，其余情况用通用文案；
+	 * 若具名对象之外还有别的活动，追加 ` + background tasks`，两者都不遗漏。
+	 */
+	const bannerText = (): string => {
+		const peers = [...new Set([...pendingLateWaits.values()].map((entry) => entry.peer))];
+		if (peers.length === 0) return BANNER_TEXT;
+		const named = `waiting for ${peers.join(", ")} response...`;
+		const otherActivity = pendingSends.size > 0 || pendingAsks.size > 0 || activeSources.size > 0;
+		return otherActivity ? `${named} + background tasks` : named;
+	};
 
 	// 渲染 footer 状态：还有活动且会话静止 → 显示（主题红色字体）；否则清除（防御性：失败不抛）。
 	const render = (): void => {
@@ -130,13 +175,14 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			}
 			// 2026-12-04 用户立：用红色字体替代红方块 emoji（方块太占空间）。
 			// 优先取主题的 error 色（各主题下均为警示红）；主题不可用时退回纯文本。
-			let text: string = BANNER_TEXT;
+			const text = bannerText();
+			let painted: string = text;
 			try {
-				text = latestCtx.ui.theme.fg("error", BANNER_TEXT);
+				painted = latestCtx.ui.theme.fg("error", text);
 			} catch {
 				// 主题不可用（非交互模式等）→ 纯文本
 			}
-			latestCtx.ui.setStatus(STATUS_KEY, text);
+			latestCtx.ui.setStatus(STATUS_KEY, painted);
 		} catch {
 			// 防御性放行
 		}
@@ -146,7 +192,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	// 每一条销掉一个 send 窗口（自愈式：不区分回信发信人——同一时刻通常只等一个；
 	// 宁可少提醒、不误报）。条目时间戳是写入序、从尾向前扫到旧条目即停，开销极小。
 	const reconcileReplies = (ctx: ExtensionContext): void => {
-		const since = pendingSends.values().next().value as number | undefined;
+		const sendSince = pendingSends.values().next().value as number | undefined;
+		const lateSince = pendingLateWaits.values().next().value?.since;
+		const since = [sendSince, lateSince]
+			.filter((value): value is number => typeof value === "number")
+			.sort((a, b) => a - b)[0];
 		if (since === undefined) return;
 		try {
 			const branch = ctx.sessionManager.getBranch();
@@ -165,28 +215,90 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 			}
 			if (replies > 0) {
-				const doomed = [...pendingSends.keys()].slice(0, replies);
-				for (const key of doomed) pendingSends.delete(key);
+				let remaining = replies;
+				for (const key of [...pendingSends.keys()]) {
+					if (remaining === 0) break;
+					pendingSends.delete(key);
+					remaining -= 1;
+				}
+				for (const key of [...pendingLateWaits.keys()]) {
+					if (remaining === 0) break;
+					pendingLateWaits.delete(key);
+					remaining -= 1;
+				}
 			}
 		} catch {
 			// 防御性放行
 		}
 	};
 
-	// 过期撤销：send 窗口超过 TTL 仍未收到回信 → 视为「不再等我」，撤下提醒。
-	const pruneExpiredSends = (): void => {
+	// 过期撤销：窗口超过 TTL 仍未收到回信 → 视为「不再等我」，撤下提醒。
+	const pruneExpiredWindows = (): void => {
 		const now = Date.now();
 		for (const [key, sentAt] of pendingSends) {
 			if (now - sentAt > SEND_TTL_MS) pendingSends.delete(key);
 		}
+		for (const [key, wait] of pendingLateWaits) {
+			if (now - wait.since > LATE_WAIT_TTL_MS) pendingLateWaits.delete(key);
+		}
 	};
 
-	// 统一刷新：传入 ctx 时更新引用；先核对回信、再渲染。
+	// 统一刷新：传入 ctx 时更新引用；先识别回信、再渲染。
 	const refresh = (ctx?: ExtensionContext): void => {
 		if (ctx) latestCtx = ctx;
-		pruneExpiredSends();
+		pruneExpiredWindows();
 		if (latestCtx) reconcileReplies(latestCtx);
 		render();
+	};
+
+	/**
+	 * 会话（重）开始时从历史里恢复「还在等谁回信」：最近一次 ask 以超时结束、且其后没有
+	 * 收到 intercom 回信 → 补一个 late-wait 窗口。目的：`/reload` 或恢复旧会话后提醒不丢
+	 * （2026-12-16 用户要求：这种等待状态得一直看得见）。
+	 */
+	const seedLateWaitsFromHistory = (ctx: ExtensionContext): void => {
+		try {
+			const branch = ctx.sessionManager.getBranch();
+			const messageAt = (index: number): Record<string, unknown> | undefined =>
+				(branch[index] as { message?: Record<string, unknown> } | undefined)?.message;
+			// 1) 从尾部往前找最近一次 ask 类 toolCall
+			let askCall: { id: string; peer: string; index: number } | undefined;
+			for (let i = branch.length - 1; i >= 0 && !askCall; i -= 1) {
+				const message = messageAt(i);
+				if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
+				for (const part of message.content as Array<Record<string, unknown>>) {
+					if (part?.type !== "toolCall") continue;
+					const name = typeof part.name === "string" ? part.name : "";
+					const args = (part.arguments ?? {}) as Record<string, unknown>;
+					if (!isAskLike(name, args)) continue;
+					askCall = { id: String(part.id ?? ""), peer: peerLabel(args), index: i };
+					break;
+				}
+			}
+			if (!askCall || !askCall.id) return;
+			// 2) 找这条调用的结果；只有「超时」才算还在等
+			let timedOut = false;
+			let resultIndex = -1;
+			for (let i = askCall.index; i < branch.length; i += 1) {
+				const message = messageAt(i);
+				if (message?.role !== "toolResult" || message.toolCallId !== askCall.id) continue;
+				const text = (Array.isArray(message.content) ? message.content : [])
+					.map((item: Record<string, unknown>) => (typeof item?.text === "string" ? item.text : ""))
+					.join(" ");
+				timedOut = !message.isError && isAskTimeoutText(text);
+				resultIndex = i;
+				break;
+			}
+			if (!timedOut) return;
+			// 3) 结果之后若已有 intercom 回信，说明对方已经回了
+			for (let i = resultIndex + 1; i < branch.length; i += 1) {
+				const entry = branch[i] as { type?: string; customType?: string } | undefined;
+				if (entry?.type === "custom_message" && entry.customType === "intercom_message") return;
+			}
+			pendingLateWaits.set(`seed-${askCall.id}`, { peer: askCall.peer, since: Date.now() });
+		} catch {
+			// 防御性放行
+		}
 	};
 
 	// ---- 委派工具调用：登记活动窗口 ----
@@ -212,18 +324,36 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		}
 	});
 
-	// ---- 工具结果：委派失败（目标不存在等）→ 撤销对应窗口 ----
+	// ---- 工具结果：失败撤销 / ask 超时转为「继续等回信」窗口 ----
 	pi.on("tool_result", async (event, ctx) => {
 		try {
-			const { toolName, toolCallId, isError } = event as {
+			const { toolName, toolCallId, isError, content, input } = event as {
 				toolName?: string;
 				toolCallId?: string;
 				isError?: boolean;
+				content?: Array<{ type?: string; text?: string }>;
+				input?: Record<string, unknown>;
 			};
-			if (!isError || !toolCallId) return;
+			if (!toolCallId) return;
 			if (toolName !== "agent_call" && toolName !== "intercom") return;
-			pendingSends.delete(toolCallId);
-			pendingAsks.delete(toolCallId);
+			if (isError) {
+				pendingSends.delete(toolCallId);
+				pendingAsks.delete(toolCallId);
+				pendingLateWaits.delete(toolCallId);
+				refresh(ctx);
+				return;
+			}
+			// ask 以「超时」结束：调用返回了，但对方随时可能回信——转成 late-wait 窗口，
+			// footer 继续点名提醒（2026-12-16 用户要求：这种情况最容易误关窗口）。
+			if (pendingAsks.has(toolCallId)) {
+				const text = (content ?? [])
+					.map((item) => (item?.type === "text" && typeof item.text === "string" ? item.text : ""))
+					.join(" ");
+				if (isAskTimeoutText(text)) {
+					pendingAsks.delete(toolCallId);
+					pendingLateWaits.set(toolCallId, { peer: peerLabel(input ?? {}), since: Date.now() });
+				}
+			}
 			refresh(ctx);
 		} catch {
 			// 防御性放行
@@ -247,6 +377,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		try {
 			const { message } = event as { message?: { role?: string } };
 			if (message?.role === "user") {
+				// 只清 send / ask 窗口；late-wait（ask 超时后仍在等回信）不清——
+				// 用户回来问一句不该把提醒弄没（2026-12-16 用户要求）。
 				pendingSends.clear();
 				pendingAsks.clear();
 			}
@@ -283,8 +415,10 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		pendingSends.clear();
 		pendingAsks.clear();
+		pendingLateWaits.clear();
 		activeSources.clear();
 		busy = false;
+		seedLateWaitsFromHistory(ctx);
 		refresh(ctx);
 	});
 
