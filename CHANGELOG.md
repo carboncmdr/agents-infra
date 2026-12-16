@@ -11,6 +11,13 @@
 
 ## 2026-12-16
 
+- **镜像同步（2026-12-16）**：从全局 `~/.pi/agent` 单向发布。
+  **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
+  **改了什么**：2 个文件——
+  - `pi/agent/docs/operations/collab.md`
+  - `pi/agent/extensions/agent-wait-banner.ts`
+  **回归风险**：无（只同步内容，不改本仓库自身逻辑）。
+
 - **cmux 配置：补充 Cmd+L 解绑的病因说明（2026-12-16）**：`apps/cmux/cmux.json` 只改注释，绑定不变（`focusBrowserAddressBar = "none"`）。
   **为什么改**：用户的锁屏键是全局 App Shortcut（`NSUserKeyEquivalents` 的 `Lock Screen = ⌘L`），解绑后 cmux 内仍不锁屏；查证为 cmux 终端在「主菜单未命中」后会吞掉未绑定的 Cmd 组合，事件到不了系统。
   **改了什么**：把原因、代码位置与「改用 ⌃⌘Q」的建议写进配置注释，避免以后有人把 `"none"` 当成误配改回去。
