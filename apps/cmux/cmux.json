@@ -516,6 +516,17 @@
   // （内置功能仍可在菜单里点，只是不再占这个键）。
   // 会话名 = 目录名（非法字符换成 -）+ 路径哈希前 6 位，
   // 同一个目录反复按复用同一个会话，不同目录即使同名也不会撞。
+
+  // ── 取消 Cmd+L 绑定（2026-12-15 用户要求）───────────────────────────────
+  // focusBrowserAddressBar 默认 cmd+l（无浏览器面板时顺带新开一个），与用户
+  // 系统里的锁屏类快捷键冲突，所以解绑："none" = unbound，功能仍在命令面板
+  // 与菜单里可达。openBrowser（cmd+shift+l）保持不变。
+  "shortcuts" : {
+    "bindings" : {
+      "focusBrowserAddressBar" : "none"
+    }
+  },
+
   "actions" : {
     "newLocalTmuxWorkspace" : {
       "type" : "workspace",
