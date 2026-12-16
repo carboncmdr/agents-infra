@@ -9,6 +9,13 @@
 
 > 按全局 CLAUDE.md「同步动作只记权威源的 CHANGELOG」规矩：通用能力的同步只记本文件，**不记到各业务 agent 项目**（如 DayTradingAgent 等）的 CHANGELOG，避免污染那些项目自己的变更记录。
 
+## 2026-12-16
+
+- **cmux 配置：补充 Cmd+L 解绑的病因说明（2026-12-16）**：`apps/cmux/cmux.json` 只改注释，绑定不变（`focusBrowserAddressBar = "none"`）。
+  **为什么改**：用户的锁屏键是全局 App Shortcut（`NSUserKeyEquivalents` 的 `Lock Screen = ⌘L`），解绑后 cmux 内仍不锁屏；查证为 cmux 终端在「主菜单未命中」后会吞掉未绑定的 Cmd 组合，事件到不了系统。
+  **改了什么**：把原因、代码位置与「改用 ⌃⌘Q」的建议写进配置注释，避免以后有人把 `"none"` 当成误配改回去。
+  **回归风险**：无（纯注释）。
+
 ## 2026-12-15
 
 - **cmux 配置：解绑 Cmd+L（2026-12-15）**：`apps/cmux/cmux.json` 新增 `shortcuts.bindings.focusBrowserAddressBar = "none"`。

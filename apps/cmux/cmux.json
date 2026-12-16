@@ -517,10 +517,19 @@
   // 会话名 = 目录名（非法字符换成 -）+ 路径哈希前 6 位，
   // 同一个目录反复按复用同一个会话，不同目录即使同名也不会撞。
 
-  // ── 取消 Cmd+L 绑定（2026-12-15 用户要求）───────────────────────────────
-  // focusBrowserAddressBar 默认 cmd+l（无浏览器面板时顺带新开一个），与用户
-  // 系统里的锁屏类快捷键冲突，所以解绑："none" = unbound，功能仍在命令面板
-  // 与菜单里可达。openBrowser（cmd+shift+l）保持不变。
+  // ── Cmd+L：解绑（2026-12-16 用户要求，同日补充病因）───────────────────
+  // focusBrowserAddressBar 默认 cmd+l（无浏览器面板时顺带新开一个），与用户的
+  // 系统锁屏键冲突，所以解绑："none" = unbound。
+  //
+  // 为何在 cmux 里按 ⌘L 也不会锁屏：用户的锁屏键来自全局 App Shortcut
+  // （NSGlobalDomain 的 NSUserKeyEquivalents：「Lock Screen = ⌘L」），属于
+  // App 层菜单等效键；而 cmux 的终端在「主菜单未命中」后会把未绑定的 Cmd
+  // 组合直接吞掉（AppDelegate -> GhosttyTerminalView
+  // .performKeyEquivalentAfterMenuMiss → keyDown + return true），事件到不了
+  // 系统那一步，所以 cmux 里永远不会锁屏。
+  // 系统级硬键 ⌃⌘Q 由 WindowServer 处理，不受影响——在 cmux 里照样能锁。
+  // 要让 ⌘L 在 cmux 里也锁，需要 cmux 提供 App 内置的锁屏动作（已提给 Atlas）；
+  // 不能用 command 动作代替：它会往终端里打字，遇到 pi/vim 这类 TUI 只会变成输入。
   "shortcuts" : {
     "bindings" : {
       "focusBrowserAddressBar" : "none"
