@@ -1,0 +1,21 @@
+{
+  "lastChangelogVersion": "0.86.0",
+  "theme": "dark",
+  "defaultProvider": "tokenplus",
+  "defaultModel": "deepseek/deepseek-v4.1-flash-1017",
+  "defaultThinkingLevel": "high",
+  "quietStartup": false,
+  "cursorStyle": "hardware",
+  "packages": [
+    "npm:pi-provider-volcengine-agent-plan",
+    "npm:pi-intercom",
+    "npm:pi-mcp-adapter"
+  ],
+  "defaultProjectTrust": "always",
+  "hideThinkingBlock": true,
+  "retry": {
+    "provider": {
+      "timeoutMs": 1200000
+    }
+  }
+}

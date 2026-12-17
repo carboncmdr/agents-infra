@@ -11,6 +11,15 @@
 
 ## 2026-12-17
 
+- **镜像同步（2026-12-17）**：从全局 `~/.pi/agent` 单向发布。
+  **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
+  **改了什么**：4 个文件——
+  - `README.md`
+  - `README_cn.md`
+  - `pi/agent/patch/agents-infra-publish/publish.py`
+  - `pi/agent/settings.json`
+  **回归风险**：无（只同步内容，不改本仓库自身逻辑）。
+
 - **cmux 配置：⌘L 绑到内置锁屏动作（2026-12-17）**：`apps/cmux/cmux.json` 的 `shortcuts.bindings` 新增 `lockScreen = "cmd+l"`（`focusBrowserAddressBar` 维持 `"none"`）。
   **为什么改**：用户要求 ⌘L 在 cmux 里也能锁屏。r37 之前 cmux 不提供锁屏动作，而 App 层的全局菜单等效键（苹果菜单的 Lock Screen）会被终端吃掉的未绑定 Cmd 组合抢走；r37 新增 App 内置的 `lockScreen`（App 内执行 `CGSession -suspend`，不经终端），把 ⌘L 直接绑它即可。
   **改了什么**：新增一行绑定；注释记录病因、版本要求（r37+）与副作用。
