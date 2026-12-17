@@ -47,7 +47,7 @@
 
 - `tokensUsed` 累加每轮 `usage.totalTokens`，**含缓存读取**，而且一次「轮次」= 一次 agent run，run 内每次工具往返都是一次完整 LLM 调用。所以单轮十几万 token 很正常，数字明显大于「实际新增 token」。
 - 因此预算要按「每轮 10 万到 20 万」估，不要按任务本身的产出量估。设几百到几千会一轮就烧穿。
-- `costUsed` 来自各轮 `usage.cost.total`，显示为 US$。
+- `costUsed` 来自各轮 `usage.cost.total`，显示为 `USD 1.2345`（2026-12-15 起不用 `$` 符号）。
 - 预算是在每轮结束时核算的，所以至少会跑完当前这一轮；超限后会再跑一轮收尾（总结进展、给出下一步），然后停在 `budget_limited`。
 
 ## 与 Codex 的差异

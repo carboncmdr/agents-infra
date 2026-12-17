@@ -360,7 +360,7 @@ export default function goalExtension(pi: ExtensionAPI): void {
 			`Objective: ${state.objective}`,
 			`Turns: ${state.turns}`,
 			`Tokens: ${state.tokensUsed}${state.tokenBudget === undefined ? "" : ` / ${state.tokenBudget}`}`,
-			`Cost: US$${state.costUsed.toFixed(4)}`,
+			`Cost: USD ${state.costUsed.toFixed(4)}`,
 			`Elapsed: ${state.timeUsedSeconds}s`,
 		];
 		if (state.lastReason) lines.push(`Last turn: ${state.lastReason}`);
