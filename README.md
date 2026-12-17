@@ -16,7 +16,7 @@
 
 [简体中文](README_cn.md)
 
-agents-infra is the **open-source mirror of a multi-agent team's shared capability layer**. Everything under the user-level `~/.pi/agent/` directory that is **not specific to one agent but shared by all** — global rules (`AGENTS.md`), skills, pi extensions, helper scripts under `patch/`, reference docs, and the third-party package manifest — is reproduced here under `pi/agent/`, byte-identical to the global authoritative copy.
+agents-infra is the **open-source mirror of a multi-agent team's shared capability layer**. Everything under the user-level `~/.pi/agent/` directory that is **not specific to one agent but shared by all** — the default-model preferences (`settings.json`), global rules (`AGENTS.md`), skills, pi extensions, helper scripts under `patch/`, reference docs, and the third-party package manifest — is reproduced here under `pi/agent/`, byte-identical to the global authoritative copy.
 
 > **Renamed on 2026-11-11.** This project has carried three names: `CapabilityManagerAgent` (maintained by an agent persona named Prometheus) → `TeamToolkit` (2026-11-05, when it was demoted to a plain project) → `agents-infra` (2026-11-11, so the name states what it actually is: the shared infrastructure of the whole fleet, not one agent's toolkit). It is a **plain project** (no agent persona) owned by the team's executive assistant, and publishing is done by a single-pusher script on one machine. Old URLs redirect automatically.
 
@@ -27,6 +27,7 @@ agents-infra is the **open-source mirror of a multi-agent team's shared capabili
 | Path | What it is |
 |---|---|
 | `pi/agent/AGENTS.md` | The team's global rules: working conventions, tool-enforced guardrails, cross-machine workflow |
+| `pi/agent/settings.json` | Global preferences: default model and thinking level, appearance, package list (contains no credentials) |
 | `pi/agent/skills/` | General-purpose skills (backup, release, commit, macOS/remote-compute helpers, …) |
 | `pi/agent/extensions/` | pi extensions that enforce those rules in code (guards, banners, sync helpers) |
 | `pi/agent/patch/` | Self-built helper scripts and small mechanisms |
