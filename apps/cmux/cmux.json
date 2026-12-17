@@ -528,15 +528,15 @@
   // .performKeyEquivalentAfterMenuMiss → keyDown + return true），事件到不了
   // 系统那一步，所以 cmux 里永远不会锁屏。
   // 系统级硬键 ⌃⌘Q 由 WindowServer 处理，不受影响——在 cmux 里照样能锁。
-  // 2026-12-16 已落地（cmux v0.65.2.2-r37 起）：cmux 新增 App 内置动作 `lockScreen`
-  // （App 内直接 CGSession -suspend，不经终端，pi / vim 前台也照锁）。
-  // 注意：**装完 r37 再加下面那行**——旧版 schema 不认 lockScreen，写了 `cmux config
-  // validate` 会报错（运行时只是警告，但别把校验弄成红的）：
-  //     "lockScreen" : "cmd+l"
-  // 副作用：浏览器面板里 ⌘L 不再是「聚焦地址栏」（本就已经解绑，无额外损失）。
+  // 2026-12-16 已在 cmux v0.65.2.2-r37 落地：App 内置动作 `lockScreen`（App 内直接
+  // CGSession -suspend，不经终端，pi / vim 前台也照锁），所以下面绑 lockScreen = cmd+l。
+  // 注意：旧于 r37 的 cmux 不认这个动作（运行时忽略 + 一行警告，config validate 会报错）——
+  // 本机已于 2026-12-17 装 r37。
+  // 副作用：浏览器面板里 ⌘L 不再是「聚焦地址栏」（本来已解绑，无额外损失）。
   "shortcuts" : {
     "bindings" : {
-      "focusBrowserAddressBar" : "none"
+      "focusBrowserAddressBar" : "none",
+      "lockScreen" : "cmd+l"
     }
   },
 

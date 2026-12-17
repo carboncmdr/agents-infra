@@ -9,7 +9,12 @@
 
 > 按全局 CLAUDE.md「同步动作只记权威源的 CHANGELOG」规矩：通用能力的同步只记本文件，**不记到各业务 agent 项目**（如 DayTradingAgent 等）的 CHANGELOG，避免污染那些项目自己的变更记录。
 
-## 2026-12-16
+## 2026-12-17
+
+- **cmux 配置：⌘L 绑到内置锁屏动作（2026-12-17）**：`apps/cmux/cmux.json` 的 `shortcuts.bindings` 新增 `lockScreen = "cmd+l"`（`focusBrowserAddressBar` 维持 `"none"`）。
+  **为什么改**：用户要求 ⌘L 在 cmux 里也能锁屏。r37 之前 cmux 不提供锁屏动作，而 App 层的全局菜单等效键（苹果菜单的 Lock Screen）会被终端吃掉的未绑定 Cmd 组合抢走；r37 新增 App 内置的 `lockScreen`（App 内执行 `CGSession -suspend`，不经终端），把 ⌘L 直接绑它即可。
+  **改了什么**：新增一行绑定；注释记录病因、版本要求（r37+）与副作用。
+  **回归风险**：低——只改一个快捷键；代价是浏览器面板里 ⌘L 不再聚焦地址栏（该项已先行解绑）。要回退删掉 `lockScreen` 那行即可。
 
 - **cmux 配置：等待 r37 的内置锁屏动作（2026-12-16）**：只改注释，不新增绑定（仍为 `focusBrowserAddressBar = "none"`）。
   **为什么改**：cmux v0.65.2.2-r37 新增了 App 内置动作 `lockScreen`，可在配置里绑 `cmd+l` 实现「在 cmux 里按 ⌘L 锁屏」（不依赖终端里跑命令）。但旧版 schema 不认这个动作，提前写会让 `cmux config validate` 报错，所以先在注释里写明步骤，装完 r37 再加绑定。
