@@ -101,7 +101,7 @@
 | dev-agent（Atlas） | XPilot | Xray-core 节点管理 CLI（Python）：代理节点真实流量测速与连通性检测 → 自动选路（纯延迟 / 纯带宽 / 混合）→ 故障转移 → 订阅刷新（2026-10-26 由 NetOpsAgent / Hermes 移交 Atlas，原负责 Agent 已注销） |
 | dev-agent（Atlas） | herdr-core | 持久终端运行时 `hc`（Rust）的**自建分叉仓库**（`github.com/carboncmdr/herdr-core`，2026-12-04 建立，fork 自 `herdrdev/herdr-core`、由 Atlas 接手）：程序跑在可随时 attach/detach 的终端里，支持跨机调度与 agent 间发消息、等待、状态回报；与上游保持同步、按我们的需要叠加改动 |
 | trading-agent（Victor） | TradingProofs | 交易数学的 Lean 4 + Mathlib 机器可验证证明（从固定比例下注的累计收益率推导开始，覆盖强数定律指数增长率 / 凯利最优 f\* /「两倍凯利」边界；与实盘执行完全隔离，2026-10-11 立项） |
-| social-agent（Gatsby） | blog | 个人博客「藏经阁」（docsify 站点，<https://carboncmdr.github.io/blog>；GitHub Pages 直接从 `main` 的 `docs/` 发布）。**2026-11-11 由 Kit（assistant-agent）移交 Gatsby**，同日从「已退役子项目」名单里恢复为活跃。内容双通道：手写，加上从 social-agent 的 `docs/articles/` 每 10 分钟自动同步——**不看写完没写完**，源仓库什么状态博客就什么状态；同步产物带 `<!-- source: … -->` 标记，机器人跑完自检后直推 `main`（用过 `GITHUB_TOKEN` 建 PR 触发不了别的 workflow，所以不走 PR） |
+| social-agent（Gatsby） | carboncmdr.github.io | 个人网站「碳基長官の藏经阁」（**内部仍简称 blog**、会话名保持 `blog-projLeader` / `blog-projWorker`；构建时静态生成，<https://carboncmdr.github.io>；GitHub Pages 直接从 `main` 的 `docs/` 发布；2026-12-18 仓库由 `blog` 改名）。**2026-11-11 由 Kit（assistant-agent）移交 Gatsby**，同日从「已退役子项目」名单里恢复为活跃。内容双通道：手写，加上从 social-agent 的 `docs/articles/` 每 10 分钟自动同步——**不看写完没写完**，源仓库什么状态博客就什么状态；同步产物带 `<!-- source: … -->` 标记，机器人跑完自检后直推 `main`（用过 `GITHUB_TOKEN` 建 PR 触发不了别的 workflow，所以不走 PR） |
 | quant-agent（Mark） | NewsScoreStudy | 私有子项目（2026-11-12 重新登记）；只列名与链接，不介绍内容 |
 | quant-agent（Mark） | hyperliquid-research-trial | 私有子项目（2026-11-23 登记，经 Issue #37 由 Mark 提出）；只列名与链接，不介绍内容 |
 | quant-agent（Mark） | hl-review | 私有子项目（2026-12-10 登记）：hyperliquid-research-trial 的独立 code-review 副本仓（2026-12-10 由 `hl-mirror` 改名；非镜像同步、review 中可直接改动）；只列名与链接，不介绍内容 |
