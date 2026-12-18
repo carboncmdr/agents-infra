@@ -65,6 +65,27 @@ python3 "$G" restore --list                  # 快照列表（回滚 --from <名
 
 > 实现与安装：`~/.pi/agent/patch/agents-dir-guard/`（`guard.py` + `install.sh` + `README.md`）；pi 端协作：`~/.pi/agent/extensions/agents-dir-guard.ts`。
 
+### 只读项目：`hyperliquid-research-trial`、`NewsScoreStudy` 不许任何 agent / 程序改（2026-12-18 用户立，内核级拦截）
+
+这两个项目**不允许任何 agent 或程序改动下面的文件**；唯一例外是「经用户授权并加入白名单」的文件。
+
+- **预防层（内核级）**：项目全树置 `uchg`，任何进程 create / write / unlink / rename 一律 `EPERM`（不看进程名、不需 root）；**包含 `.git`**，所以这两个仓库里任何 git 写操作会失败，这是刻意的。
+- **授权层**：`unlock --project X --ttl 600 --reason "…"` 临时摘标志 + 写带 TTL 的 token；只有 `state/write-permission/config.json` 的 `authorized`（`cmux` / `ghostty` / `pi`）能解。**加白名单**：`whitelist add <项目> <相对路径>`（支持 `*`）——白名单文件在锁定态仍可写，其余一律锁死。
+- **巡检层**：LaunchAgent `com.carboncmdr.write-permission-guard` 每 60 秒 `check`——token 到期自动上锁；无 token 却有人摘了标志 → 重新上锁 + 通知 + 审计。
+- **pi 端提前拦**：`extensions/write-permission-guard.ts` 对 `write` / `edit` 路径与相关 `bash` 写命令在执行前拦下，直接提示去要授权（不必撞 `EPERM` 后靠猜）。
+
+```bash
+G=$HOME/.pi/agent/patch/write-permission-guard/guard.py
+python3 "$G" status                                   # 锁定条目 / 白名单 / token
+python3 "$G" whitelist add NewsScoreStudy docs/a.md   # 用户授权：这个文件可写
+python3 "$G" unlock --project NewsScoreStudy --ttl 600 --reason "说明"
+python3 "$G" lock [--project X]                       # 立刻收回
+```
+
+边界：只保护这两个**主目录**；同名 worktree 目录（`~/Developer/hyperliquid-research-trial-*`）不在范围内，要保护就把它们加进 `config.json`。恢复靠 git 历史（不做快照）。
+
+> 实现与安装：`~/.pi/agent/patch/write-permission-guard/`（`guard.py` + `install.sh` + `README.md`）；pi 端：`~/.pi/agent/extensions/write-permission-guard.ts`。
+
 ### 密码库与密钥文件不得删除 / 移动（钩子已硬拦截）
 
 KeePass 数据库（`*.kdbx`）与密钥文件（`~/Key/` 下）**丢了就回不来**：内容无法重建，而同步会把本机删除**传到对端**（本地删一下 = 手机和 Mac 同时失去数据）。
