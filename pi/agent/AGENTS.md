@@ -266,6 +266,16 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 
 > 完整细则：`~/.pi/agent/docs/operations/safety.md`（「`~/.agents/` 目录守护：只允许授权写入者」节）；实现：`~/.pi/agent/patch/agents-dir-guard/`；pi 端扩展：`~/.pi/agent/extensions/agents-dir-guard.ts`。
 
+### 只读项目：`hyperliquid-research-trial`、`NewsScoreStudy`（2026-12-18 用户立，内核级拦截）
+
+这两个项目**不允许任何 agent 或程序改动**下面的文件；唯一例外是「经用户授权并加入白名单」的文件。
+
+- 预防：项目全树 `uchg`（含 `.git`），任何进程写入 `EPERM`；巡检 LaunchAgent 每 60 秒把「无 token 却被摘标志」的重新上锁。
+- 授权：`python3 ~/.pi/agent/patch/write-permission-guard/guard.py whitelist add <项目> <相对路径>`（用户授权后才做），或 `unlock --project <项目> --ttl 600 --reason "…"` 开临时窗口；只有 `cmux` / `ghostty` / `pi` 身份能解。
+- pi 端：`extensions/write-permission-guard.ts` 对 `write` / `edit` 与相关 `bash` 写命令提前拦下并提示要授权。
+
+> 细则（命令、白名单、边界、恢复）：`~/.pi/agent/docs/operations/safety.md`「只读项目」节；实现 `~/.pi/agent/patch/write-permission-guard/`。
+
 ### 密码库与密钥文件不得删除 / 移动（钩子已硬拦截）
 
 KeePass 数据库（`*.kdbx`）与密钥文件（`~/Key/` 下）**丢了就回不来**：内容无法重建，而同步会把本机删除**传到对端**（本地删一下 = 手机和 Mac 同时失去数据）。
