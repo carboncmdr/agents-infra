@@ -301,8 +301,8 @@ def stale_worktrees(projects):
     没人发现。这里只**报告**（不自动删）：能判断「已合并 + 干净」就够了，删不删
     交给主人决定，避免误删在途 worktree。
 
-    扫描范围由调用方按角色给定（agentLeader → 自身项目 + 名下子项目；subLeader →
-    自身项目；Worker → 不扫）。
+    扫描范围由调用方按角色给定（agentLeader → 自身项目 + 名下子项目；projLeader →
+    自身项目；agentWorker / projWorker → 不扫）。
     """
     out = []
     owners = owner_index()
@@ -401,16 +401,16 @@ def main():
     branch = head_branch(cwd)
     is_agent = any(a.lower() == project.lower() for a, _ in rows)
     # 角色只看「项目类型 + 当前是否停在 main」：
-    #   Agent 项目主工作区 main → agentLeader；子项目主工作区 main → subLeader；
-    #   任何项目的非 main worktree（含 detached HEAD）→ Worker。
+    #   Agent 项目主工作区 main → agentLeader；子项目主工作区 main → projLeader；
+    #   任何项目的非 main worktree（含 detached HEAD）→ agentWorker / projWorker。
     on_main = branch is None or branch in ("main", "master")
     if not on_main:
-        role = "worker"
+        role = "agentWorker" if is_agent else "projWorker"
     else:
-        role = "agentLeader" if is_agent else "subLeader"
+        role = "agentLeader" if is_agent else "projLeader"
     if role == "agentLeader":
         projects = _sweep_projects(agent, rows)
-    elif role == "subLeader":
+    elif role == "projLeader":
         projects = [project]
     else:
         projects = []
