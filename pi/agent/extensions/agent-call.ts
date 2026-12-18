@@ -322,13 +322,18 @@ async function listSessions(pi: ExtensionAPI, signal?: AbortSignal): Promise<Ses
 	}
 }
 
-async function isOnline(pi: ExtensionAPI, nameOrId: string, signal?: AbortSignal): Promise<boolean> {
-	const sessions = await listSessions(pi, signal);
-	return sessions.some(
+/** 从会话列表里找目标：名字全匹配，或 session-id 前缀匹配。 */
+function findSession(sessions: SessionInfo[], nameOrId: string): SessionInfo | undefined {
+	return sessions.find(
 		(s) =>
 			s.name === nameOrId ||
 			(typeof s.id === "string" && s.id.length > 0 && (s.id === nameOrId || s.id.startsWith(nameOrId))),
 	);
+}
+
+async function isOnline(pi: ExtensionAPI, nameOrId: string, signal?: AbortSignal): Promise<boolean> {
+	const sessions = await listSessions(pi, signal);
+	return findSession(sessions, nameOrId) !== undefined;
 }
 
 async function wakeSession(
@@ -519,21 +524,23 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			if (!message) {
 				return { content: [{ type: "text", text: "消息内容不能为空。" }] };
 			}
-			// 呼叫协议（2026-12-18）：子项目只能由负责它的 Agent 或该项目自己的会话联系；
-			// 没给 dir 时按 <项目名>-projLeader / -projWorker 反查归属再判。
-			if (dir) {
-				const target = checkSessionDir(dir);
-				if (target.ok) {
-					const denial = checkCallPermission(target, name);
+			try {
+				const sessions = await listSessions(pi, signal);
+				const found = findSession(sessions, name);
+				// 呼叫许可（2026-12-18）：目标目录优先用调用方传的 dir，其次用在线会话自己的 cwd；
+				// 命名比对用「会话的真实名字」（按 session-id 呼叫时 requestedName 是 id，不能拿去比）。
+				const targetDir = dir || found?.cwd;
+				if (targetDir) {
+					const target = checkSessionDir(targetDir);
+					if (target.ok) {
+						const denial = checkCallPermission(target, found?.name ?? name);
+						if (denial) return { content: [{ type: "text", text: `❌ ${denial}` }] };
+					}
+				} else {
+					const denial = checkCallPermissionByName(name);
 					if (denial) return { content: [{ type: "text", text: `❌ ${denial}` }] };
 				}
-			} else {
-				const denial = checkCallPermissionByName(name);
-				if (denial) return { content: [{ type: "text", text: `❌ ${denial}` }] };
-			}
-			try {
-				const online = await isOnline(pi, name, signal);
-				if (!online) {
+				if (!found) {
 					if (!dir) {
 						return {
 							content: [{
