@@ -287,7 +287,8 @@ KeePass 数据库（`*.kdbx`）与密钥文件（`~/Key/` 下）**丢了就回�
 ### 会话间协作（agent-call：跨会话联系其他 agent）
 
 - **触发**：需要别的 agent 配合时直接 `agent_call`（`mode: "send"` 只通知、`ask` 等回复），不要让用户传话；对方不在线时带 `dir` 自动唤醒。
-- **角色（2026-11-25）**：**agentLeader** = Agent 项目主工作区 main，管自身项目 + 名下全部子项目；**subLeader** = 子项目主工作区 main，只管自身项目；**Worker** = 任何项目的非 main 分支 worktree，只干当前 worktree 的活（不碰 local main、不建删 worktree、不合并 PR、不发版）。写权由角色决定，别人的项目只读。
+- **角色（2026-12-18 用户重命名并拆分，取代 2026-11-25 版）**：**agentLeader** = Agent 项目主工作区 main，管自身项目 + 名下全部子项目；**projLeader** = 子项目主工作区 main（旧名 subLeader），只管自身项目；**agentWorker** = Agent 项目非 main 分支 worktree；**projWorker** = 子项目非 main 分支 worktree——两种 Worker 都只干当前 worktree 的活（不碰 local main、不建删 worktree、不合并 PR、不发版）。写权由角色决定，别人的项目只读。
+- **呼叫协议（2026-12-18 用户立，工具强制）**：子项目会话按 `<项目名>-projLeader` / `<项目名>-projWorker` 命名，**不用负责人名字**（cmux 的会话叫 `cmux-projLeader`，不叫 `Atlas`）；只能 call 「自己负责的项目」的 projLeader / projWorker，**别人负责的子项目不直接 contact**——要它变就 call 它的负责人（该 Agent 的 agentLeader，在 Agent 项目根），由负责人建 worktree 并派 `<项目名>-projWorker` 干活。违反时 `agent_call` / `agent_wake` 直接拒绝。
 - **常设授权**：其它 agent 仓库有待提交内容 → 直接委派对方用 `/add` → `/commit` 处理，不问用户；本会话不替对方做 git 写操作。
 - **后台会话**：用完即清；空闲 ≥30 分钟且无人附着即清（只清 `pi-` 前缀的 tmux 会话）。用户终端里的会话一律不许用命令关闭。
 

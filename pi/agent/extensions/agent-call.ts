@@ -65,13 +65,20 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * 会话目录角色（2026-11-25 用户重新定义，取代 2026-11-12 版）：
+ * 会话目录角色（2026-12-18 用户重新定义，取代 2026-11-25 版）：
  *   - agentLeader：cwd 是 Agent 项目主工作区的 main（/ master）分支；
- *   - subLeader：cwd 是已登记子项目主工作区的 main（/ master）分支；
- *   - worker：cwd 落在任何项目的非 main 分支 worktree（含 Agent 项目的 worktree）。
+ *   - projLeader：cwd 是已登记子项目主工作区的 main（/ master）分支；
+ *   - agentWorker：Agent 项目非 main 分支 worktree；
+ *   - projWorker：子项目非 main 分支 worktree。
  *
  * 角色只看两件事：cwd 所在项目 + 当前是否停在 main 分支。主工作区被切到非 main 分支时同样算 Worker。
- * 权限：agentLeader ⊃ 名下全部子项目的 subLeader ⊃ 该项目 Worker；Worker 只干当前 worktree 的活。
+ * 权限：agentLeader ⊃ 名下全部子项目的 projLeader ⊃ 该项目 projWorker；Worker 只干当前 worktree 的活。
+ *
+ * 呼叫协议（2026-12-18 用户立，工具强制）：
+ *   - 子项目会话按 `<项目名>-projLeader` / `<项目名>-projWorker` 命名，不用负责人名字；
+ *   - 只能 call 「自己负责的项目」的 projLeader / projWorker；别人的子项目一律不直接 contact，
+ *     而是 call 它的负责人（该 Agent 的 agentLeader，在 Agent 项目根），由负责人建 worktree
+ *     并派 `<项目名>-projWorker` 干活。
  *
  * 校验按 `~/.pi/agent/docs/agents-registry.md`：Agent 名单取「智能体命名注册表」的「项目（仓库）」列，
  * 子项目名单取「子项目映射」表第一列（`assistant-agent（Kit）` 取括号前的项目名）与第二列；**不依赖
@@ -159,7 +166,7 @@ function mainRepoOfWorktree(dir: string): string | undefined {
 	}
 }
 
-type Role = "agentLeader" | "subLeader" | "worker";
+type Role = "agentLeader" | "projLeader" | "agentWorker" | "projWorker";
 
 type HeadInfo = { kind: "branch"; name: string } | { kind: "detached" } | { kind: "none" };
 
@@ -195,7 +202,7 @@ function isMainBranch(head: HeadInfo): boolean {
 }
 
 type DirCheck =
-	| { ok: true; role: Role; project: string; worktree: boolean }
+	| { ok: true; role: Role; project: string; worktree: boolean; ownerAgent?: string }
 	| { ok: false; detail: string };
 
 function checkSessionDir(dir: string): DirCheck {
@@ -239,12 +246,66 @@ function checkSessionDir(dir: string): DirCheck {
 			ok: false,
 			detail:
 				`拒绝唤醒：目录「${dir}」不是已登记的 Agent 项目 / 子项目，也不是它们的 git worktree` +
-				`（按 ~/.pi/agent/docs/agents-registry.md 校验；角色看项目类型 + 当前分支：main → agentLeader / subLeader，非 main → Worker）。`,
+				`（按 ~/.pi/agent/docs/agents-registry.md 校验；角色看项目类型 + 当前分支：Agent 项目 main → agentLeader / 非 main → agentWorker；子项目 main → projLeader / 非 main → projWorker）。`,
 		};
 	}
 
-	const role: Role = !isMainBranch(readHead(expanded)) ? "worker" : projectKind === "agent" ? "agentLeader" : "subLeader";
-	return { ok: true, role, project: projectName, worktree: Boolean(mainRepo) };
+	const onMain = isMainBranch(readHead(expanded));
+	const role: Role = onMain
+		? (projectKind === "agent" ? "agentLeader" : "projLeader")
+		: (projectKind === "agent" ? "agentWorker" : "projWorker");
+	const ownerAgent = projectKind === "sub" ? info.subprojects.get(projectName.toLowerCase()) : undefined;
+	return { ok: true, role, project: projectName, worktree: Boolean(mainRepo), ownerAgent };
+}
+
+/** 子项目会话的约定名字：`<项目名>-projLeader` / `<项目名>-projWorker`。 */
+function expectedSessionName(check: { role: Role; project: string }): string | undefined {
+	if (check.role === "projLeader") return `${check.project}-projLeader`;
+	if (check.role === "projWorker") return `${check.project}-projWorker`;
+	return undefined;
+}
+
+/** 本会话（caller）身份：由 cwd 解析；解析不了（未登记目录）就当没有项目身份。 */
+function callerIdentity(): { ok: true; role: Role; project: string; ownerAgent?: string } | { ok: false } {
+	const check = checkSessionDir(process.cwd());
+	return check.ok ? check : { ok: false };
+}
+
+/**
+ * 呼叫许可：子项目只能由「负责它的 Agent」或该项目自己的会话发起联系，且会话名要符合约定。
+ * 返回拒绝理由；通过则返回 undefined。
+ */
+function checkCallPermission(
+	target: { role: Role; project: string; ownerAgent?: string },
+	requestedName: string,
+): string | undefined {
+	const expected = expectedSessionName(target);
+	if (expected && requestedName !== expected) {
+		return `子项目会话按约定命名为「${expected}」（当前传的是「${requestedName}」）。`;
+	}
+	if (!target.ownerAgent) return undefined; // Agent 项目本身不受此限
+	const caller = callerIdentity();
+	const sameProject = caller.ok && caller.project.toLowerCase() === target.project.toLowerCase();
+	const ownsProject =
+		caller.ok &&
+		caller.project.toLowerCase() === target.ownerAgent.toLowerCase() &&
+		(caller.role === "agentLeader" || caller.role === "agentWorker");
+	if (sameProject || ownsProject) return undefined;
+	return (
+		`「${target.project}」归 ${target.ownerAgent} 负责：本会话不能直接联系它的 projLeader / projWorker。\n` +
+		`正确做法：call ${target.ownerAgent}（Agent 项目根，dir: ~/Developer/${target.ownerAgent}）说明要改什么，` +
+		`由它建 worktree、再派「${target.project}-projWorker」在 worktree 上干活。`
+	);
+}
+
+/** 只给名字（没给 dir）时的兜底校验：按 `<项目>-projLeader|projWorker` 反查归属再判许可。 */
+function checkCallPermissionByName(name: string): string | undefined {
+	const m = /^(.+?)-(projLeader|projWorker)$/.exec(name);
+	if (!m) return undefined;
+	const project = m[1];
+	const owner = readRegistry()?.subprojects.get(project.toLowerCase());
+	if (!owner) return undefined;
+	return checkCallPermission({ role: m[2] as Role, project, ownerAgent: owner }, name);
 }
 
 async function listSessions(pi: ExtensionAPI, signal?: AbortSignal): Promise<SessionInfo[]> {
@@ -395,10 +456,10 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 		name: "agent_wake",
 		label: "Agent Wake",
 		description:
-			"确保另一个 pi 会话（pi-intercom 互通）处于在线状态：若不在线，则在指定项目目录用 tmux 启动一个新 pi 会话（pi -n <名字>，名字即 intercom 别名）并等待其注册。可在 agent_call 之前预热，或单独准备对方会话。dir 支持四类目录（按 ~/.pi/agent/docs/agents-registry.md 校验）：Agent 项目根（停在 main → agentLeader）；Agent 项目的 git worktree（Worker）；已登记子项目根（停在 main → subLeader）；子项目的 git worktree（Worker，能加载子项目自己的 .pi/APPEND_SYSTEM.md 与工具）。角色由「项目类型 + 目标目录当前分支」判定，主工作区被切到非 main 分支也算 Worker。启动命令带 -a 信任项目文件（子项目有 .pi/settings.json，不带会卡在信任提示上）。非以上四类目录会被拒绝。",
+			"确保另一个 pi 会话（pi-intercom 互通）处于在线状态：若不在线，则在指定项目目录用 tmux 启动一个新 pi 会话（pi -n <名字>，名字即 intercom 别名）并等待其注册。dir 支持四类目录（按 ~/.pi/agent/docs/agents-registry.md 校验）：Agent 项目根（停在 main → agentLeader）；Agent 项目的 git worktree（agentWorker）；已登记子项目根（停在 main → projLeader，名字必须是 <项目名>-projLeader）；子项目的 git worktree（projWorker，名字必须是 <项目名>-projWorker）。角色由「项目类型 + 目标目录当前分支」判定，主工作区被切到非 main 分支也算 Worker。子项目只能由负责它的 Agent 或该项目自己的会话联系，其它会话会被拒绝（应 call 负责人）。启动命令带 -a 信任项目文件（子项目有 .pi/settings.json，不带会卡在信任提示上）。非以上四类目录会被拒绝。",
 		parameters: Type.Object({
 			name: Type.String({ description: "目标会话名字（pi-intercom 别名，与 /alias 或 pi -n 设置一致）——唤醒只认名字（新会话按此名字启动）" }),
-			dir: Type.String({ description: "目标会话的启动工作目录：Agent 项目根（main → agentLeader）/ Agent 项目的 git worktree（Worker）/ 已登记子项目根（main → subLeader）/ 子项目的 git worktree（Worker）——按 ~/.pi/agent/docs/agents-registry.md 校验、按当前分支判角色，其它目录会被拒绝；绝对路径或 ~ 开头" }),
+			dir: Type.String({ description: "目标会话的启动工作目录：Agent 项目根（main → agentLeader）/ Agent 项目的 git worktree（agentWorker）/ 已登记子项目根（main → projLeader）/ 子项目的 git worktree（projWorker）——按 ~/.pi/agent/docs/agents-registry.md 校验、按当前分支判角色，其它目录会被拒绝；子项目会话名必须为 <项目名>-projLeader / <项目名>-projWorker；绝对路径或 ~ 开头" }),
 			wait_seconds: Type.Optional(
 				Type.Number({ description: `等待注册的最长秒数（默认 ${DEFAULT_WAIT_SECONDS}）`, minimum: 3, maximum: 120 }),
 			),
@@ -411,6 +472,13 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			}
 			if (!dir) {
 				return { content: [{ type: "text", text: "缺少 dir：需要目标项目的目录路径才能启动会话。" }] };
+			}
+			// 呼叫协议（2026-12-18）：子项目只能由负责它的 Agent 或该项目自己的会话联系，
+			// 且会话名必须是 <项目名>-projLeader / <项目名>-projWorker。
+			const target = checkSessionDir(dir);
+			if (target.ok) {
+				const denial = checkCallPermission(target, name);
+				if (denial) return { content: [{ type: "text", text: `❌ ${denial}` }] };
 			}
 			const wait = Math.min(Math.max(Number(params.wait_seconds ?? DEFAULT_WAIT_SECONDS), 3), 120);
 			try {
@@ -430,7 +498,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 		parameters: Type.Object({
 			name: Type.String({ description: "目标会话：pi-intercom 别名（人格名，如 Kit）或 session-id（或其短前缀，`pi-intercom list` 可见）——同一个 agent 可多开同名会话，此时用 session-id 唯一定位" }),
 			message: Type.String({ description: "消息内容（对方看不到本会话上下文，请自带背景与明确请求）" }),
-			dir: Type.Optional(Type.String({ description: "目标会话工作目录；对方不在线时用它自动唤醒。允许：Agent 项目根（main → agentLeader）/ Agent 项目的 git worktree（Worker）/ 已登记子项目根（main → subLeader）/ 子项目的 git worktree（Worker）——按注册表校验、按当前分支判角色，其它目录会被拒绝；建议总是提供" })),
+			dir: Type.Optional(Type.String({ description: "目标会话工作目录；对方不在线时用它自动唤醒。允许：Agent 项目根（main → agentLeader）/ Agent 项目的 git worktree（agentWorker）/ 已登记子项目根（main → projLeader）/ 子项目的 git worktree（projWorker）——按注册表校验、按当前分支判角色，其它目录会被拒绝；子项目会话名必须为 <项目名>-projLeader / <项目名>-projWorker；建议总是提供" })),
 			mode: Type.Optional(
 				StringEnum(["ask", "send"] as const, { description: "ask=阻塞等回复（默认）；send=仅通知、以本会话身份发送" }),
 			),
@@ -450,6 +518,18 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			}
 			if (!message) {
 				return { content: [{ type: "text", text: "消息内容不能为空。" }] };
+			}
+			// 呼叫协议（2026-12-18）：子项目只能由负责它的 Agent 或该项目自己的会话联系；
+			// 没给 dir 时按 <项目名>-projLeader / -projWorker 反查归属再判。
+			if (dir) {
+				const target = checkSessionDir(dir);
+				if (target.ok) {
+					const denial = checkCallPermission(target, name);
+					if (denial) return { content: [{ type: "text", text: `❌ ${denial}` }] };
+				}
+			} else {
+				const denial = checkCallPermissionByName(name);
+				if (denial) return { content: [{ type: "text", text: `❌ ${denial}` }] };
 			}
 			try {
 				const online = await isOnline(pi, name, signal);

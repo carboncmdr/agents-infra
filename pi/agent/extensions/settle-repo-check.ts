@@ -30,7 +30,7 @@
  * worktree 一律按第 3 条静默处理（不把上几轮遗留的历史包袱压给新会话）。
  *
  * dirty / unpublished 两类**不跟着收窄**：它们确实是当前会话 Leader 角色的职责——
- * agentLeader 报自身 Agent 项目 + 名下全部子项目，subLeader 报自身项目，Worker 不报
+ * agentLeader 报自身 Agent 项目 + 名下全部子项目，projLeader 报自身项目，agentWorker / projWorker 不报
  * （2026-11-25 随角色重定义收窄：项目级收尾不是 Worker 的职责）。
  *
  * 2026-12-09 性能优化：只有本轮真正动过仓库（bash 含 git / write / edit 落在仓库内）才跑巡检，
@@ -409,7 +409,7 @@ export default function (pi: ExtensionAPI) {
 			// 漏发版提醒（2026-11-08 加）：发版自动衔接只挂在 /commit 流程末尾，
 			// 走 PR + auto-merge 的链路没有环节回头检查——turn-diff 当天静默积压 7 个版本。
 			// 巡检范围已按角色收窄（2026-11-25）：agentLeader 扫自身 + 名下子项目，
-			// subLeader 只扫自身项目，Worker 不扫——项目级收尾不是 Worker 的职责。
+			// projLeader 只扫自身项目，agentWorker / projWorker 不扫——项目级收尾不是 Worker 的职责。
 			// ---------------------------------------------------------------------
 			const stale = data.unpublished ?? [];
 			if (stale.length > 0) {
