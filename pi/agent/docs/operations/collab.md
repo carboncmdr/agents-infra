@@ -34,8 +34,9 @@
   - **生命周期**：Worker 干完即清（派它的 Leader 负责 `tmux kill-session -t pi-<名字>`）；projLeader 由 agentLeader 或用户按需启动 / 关闭。
   - **汇报链路**：Worker → 派它的 Leader（projLeader 或 agentLeader）；**agentLeader 与 projLeader 都可以直接向用户汇报**——用户找的是哪个 Leader，就由哪个 Leader 汇报，不强制经上级中转。Leader 消化核对后再汇报，不直接转发 Worker 原文。
   - **简单任务不分发**：Leader 自己能做完的小修 / 一次性查询直接做；跨项目的修改仍交对应项目的 Leader / Worker，不越界。
-  - **项目级旧表述**：各项目 `AGENTS.md` 里若还写 2026-11-25 之前的旧口径（subLeader / 统一叫 Worker / 子项目会话用负责人名字），以本节为准；接触该项目时顺手改。
+  - **项目级旧表述**：各项目 `AGENTS.md` 里若还写 2026-11-25 之前的旧口径（subLeader / 统一叫 Worker / 子项目会话用负责人名字），**以本节为准，但不得自己去改别人的项目文件**——按下方「跨项目改动只能走负责人」办理，由该项目自己的 agent 建 worktree、派 agentWorker 改。
   - **术语口径**：其它文档 / skill 里未加限定的「Leader」指该项目的负责 Leader（Agent 项目 = agentLeader，子项目 = projLeader），不再特指「Agent 项目会话」；「Worker」分 agentWorker / projWorker，一律按本节定义（当前 worktree 的会话）。
+- **跨项目改动只能走负责人（2026-12-18 用户立，硬性）**：Agent 项目由各自的 agent 自己管理——**任何 agent 都不得修改其它 agent 项目的任何内容**（代码、`AGENTS.md` / `.pi/` 下的规则文件、CHANGELOG、TODO 均在内），没有「接触时顺手改」的例外。确实需要它变：`agent_call` 那个 agent（Agent 项目根），说清要改什么，由它建 worktree 并 call 它自己的 `agentWorker` 去改；本会话只上报偏差、等对方改。子项目同理：走它的负责人，由负责人建 worktree 并派该子项目的 `projWorker`。**工具强制**：`~/.pi/agent/extensions/project-write-scope-guard.ts` 对 `write` / `edit` 的目标路径按注册表判归属，落在别人项目里直接拦下并给出「call 谁」；`bash` 里的写命令无法可靠解析，仍靠本条文本规则 + 人工审。
 - **自动唤醒**：`agent_call` 会先检查目标会话是否在线；**不在线时用 `dir` 参数自动启动对方会话**，等它注册后再发消息。因此调用时尽量带上 `dir`。`dir` 允许四类：Agent 项目根（main → agentLeader）/ Agent 项目的 git worktree（agentWorker）/ 已登记子项目根（main → projLeader）/ 子项目的 git worktree（projWorker）——按 `~/.pi/agent/docs/agents-registry.md` 校验、按目标目录当前分支判角色，其它目录会被拒绝；子项目会话名必须是 `<项目名>-projLeader` / `<项目名>-projWorker`，且只能由负责它的 Agent（或该项目自己的会话）联系。
 - **两种模式**：只需要对方知晓用 `mode: "send"`（以本会话身份发送、立即返回）；需要对方答复才能继续干活用 `mode: "ask"`（阻塞等待回复，默认超时 2 分钟，可用 `timeout_ms` 调整）。只想提前把对方会话拉起来，用 `agent_wake`。
 - **消息自带背景**：对方看不到本会话的上下文与对话历史，消息里要把背景、目标、期望对方做什么写完整。
