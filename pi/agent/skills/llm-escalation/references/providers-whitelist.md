@@ -58,7 +58,9 @@
 
 - `api`：**协议形态**，固定写 `openai-completions`（不是 key！）
 - `apiKey`：凭据，可写 `$ENV_VAR` 引用环境变量（如 `$WAVESPEED_API_KEY`）
-- 真正的 key 放 `~/.pi/agent/auth.json` 的 `wavespeed` 条目：`{"type":"api","key":"<key>"}`
+- 真正的 key 放 `~/.pi/agent/auth.json` 的 `wavespeed` 条目：`{"type":"api_key","key":"<key>"}`
+
+**`type` 必须是 `api_key`**（不是 `api`）——写错不会报语法错，只是 `pi auth check` 持续 `not_ready`，切线时才发现没接上（2026-12-19 实际踩过一次）。
 
 两处（auth.json 或同名环境变量）任一处存在即可；都放也以 auth.json 为准。
 
@@ -72,18 +74,27 @@ python3 scripts/route.py --check            # 白名单是否还在目录里
 
 ### 怎么「请教」（不会切换当前会话的模型）
 
-加 provider 只是把模型**变为可选**，会话使用的模型只由 `/model` 或启动参数 `--model` 决定。实际请教用独立的一次性子进程：
+加 provider 只是把模型**变为可选**，会话使用的模型只由 `/model` 或启动参数 `--model` 决定。实际请教走脚本：
 
 ```bash
-pi -p --no-session -ne -nc -ns \
-   --model 'wavespeed/anthropic/claude-fable-5.2:max' \
-   "$(cat /tmp/consult-prompt.md)"
+~/.pi/agent/skills/llm-escalation/scripts/consult.sh \
+  --model wavespeed/anthropic/claude-fable-5.2 --level max --prompt-file /tmp/consult.md
+```
+
+脚本内部执行的是：
+
+```bash
+pi -p --no-session -ne -nc -ns --model 'wavespeed/anthropic/claude-fable-5.2:max' "$(cat /tmp/consult.md)"
 ```
 
 - `-p`：跑完即退；`--no-session`：不落盘、不污染会话
 - `-ne -nc -ns`：不带我们的扩展 / AGENTS.md / 技能——让外援只用它自己的判断，不被我们的规则带偏
 - `--model` 支持 `provider/id:<thinking>`，档位直接跟在冒号后（`max` / `xhigh` / `high`）
 - 本会话的模型、上下文、会话文件全程不变；把返回文本当输入看完即可
+- 脚本会先查凭据，并在先后打印英文 footer；余额不足时退出码 4（**不自动回退**）
+
+TokenPlus 的复核同样走这个脚本，把平台换成 `tokenplus`，例：
+`--model tokenplus/moonshot-ai/kimi-k3.1-pro --level max`。
 
 ## 六、复核模型的选择顺序（避免每次纠结）
 
