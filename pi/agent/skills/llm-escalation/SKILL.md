@@ -108,7 +108,35 @@ description: >
 
 **请教不改本会话模型**：加 provider 只是把模型变为可选；真正调用用一次性子进程 `pi -p --no-session -ne -nc -ns --model '<平台>/<模型ID>:<档位>'`，命令细节见 references/providers-whitelist.md 第五节。
 
-## 第六步：记账与校准（否则这套判断永远不知道准不准）
+## 第六步：请教执行（强制动作，不得手写）
+
+统一走 `scripts/consult.sh`，不要自己拼 `pi -p` 命令：
+
+```bash
+scripts/consult.sh --model wavespeed/anthropic/claude-fable-5.2 --level max --prompt-file /tmp/consult.md
+```
+
+它做了四件我容易忘的事：① 先跑 `pi auth check`，凭据不在就停；② 调用前后打英文 footer；③ 命中余额/配额类错误就中断；④ 不自动回退。
+
+**Footer 必须出现（英文原文，不要翻译）**：
+
+- 开始时：`▶ Consulting external model: <model> (level=<level>) — current session model unchanged.`
+- 成功：`■ External consult finished: <model> (level=<level>) — result returned, no fallback used.`
+- 余额不足：`■ External consult ABORTED: <model> — insufficient balance. Top up the provider, then retry. No fallback was attempted.`
+
+**回复正文也要带一行英文 footer**（用户要看得到这次结论来自外部模型），例：
+`> External consult: wavespeed/anthropic/claude-fable-5.2 (max) — verdict from external model, no fallback used.`
+
+### 余额不足：中断，不许回退
+
+最多人（包括我）在这里犯的错是「外援没钱了，那我凑合自己算」——**禁止**。命中以下任一情况就停：
+
+- `consult.sh` 退出码 **4**；或输出含 `insufficient / balance / credit / quota / exceeded / 402 / billing` 字样
+- `pi auth check` 报 `not_ready`
+
+正确动作：把 footer 的 ABORTED 行和充值提醒给用户，然后结束这一轮。**不自己继续、不降档重试、不换便宜模型、不算“反正差不多”。** 理由：当初判到 L2/L3 就说明这一步我自己做会静默错，回退等于把已知风险当不存在。
+
+## 第七步：记账与校准（否则这套判断永远不知道准不准）
 
 每次升级都追加一行到 `scripts/ledger.csv`（`route.py --log` 自动写）：
 

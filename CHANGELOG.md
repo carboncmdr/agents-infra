@@ -13,6 +13,14 @@
 
 - **镜像同步（2026-12-19）**：从全局 `~/.pi/agent` 单向发布。
   **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
+  **改了什么**：3 个文件——
+  - `pi/agent/skills/llm-escalation/SKILL.md`
+  - `pi/agent/skills/llm-escalation/references/providers-whitelist.md`
+  - `pi/agent/skills/llm-escalation/scripts/consult.sh`
+  **回归风险**：无（只同步内容，不改本仓库自身逻辑）。
+
+- **镜像同步（2026-12-19）**：从全局 `~/.pi/agent` 单向发布。
+  **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
   **改了什么**：2 个文件——
   - `pi/agent/skills/llm-escalation/SKILL.md`
   - `pi/agent/skills/llm-escalation/references/providers-whitelist.md`
