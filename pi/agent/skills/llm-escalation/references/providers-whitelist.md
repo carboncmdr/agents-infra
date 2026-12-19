@@ -1,0 +1,61 @@
+# 两个平台的模型白名单（固定，不在名单内的一律不调用）
+
+> 定稿：**2026-12-19**。只有两个平台会充钱：**TokenPlus** 与 **WaveSpeed**。每个平台一份白名单，用途互不重叠——TokenPlus 负责日常与「换厂商复核」，WaveSpeed 负责前沿外援。价格是目录/公开价，以实际账单为准。
+
+## 一、TokenPlus 白名单（5 个）
+
+能力面：只有中文开源谱系（DeepSeek / Kimi / GLM / Qwen / MiniMax / Tencent / StepFun / Seed / Ernie…），**没有 GPT / Claude / Gemini**。所以它的角色是「主力 + 复核池」，不是前沿外援。
+
+| # | 模型 ID | 角色 | 建议档位 | 参考价 USD /M（in / out） |
+|---|---|---|---|---|
+| T1 | `deepseek/deepseek-v4.1-flash-1017` | **L0 默认主力**（当前默认模型） | high | 0.09 / 0.37 |
+| T2 | `moonshot-ai/kimi-k3.1-pro` | **L1 复核 A**：Moonshot 谱系、1M 上下文、开源最强 | max | 约 2 / 10 |
+| T3 | `z-ai/glm-5.4` | **L1 复核 B**：智谱谱系，长文/规则一致性审查强；**不支持工具调用**，只给纯文本审查 | max | 约 2.1 / 6.6 |
+| T4 | `qwen/qwen-3.8-max` | **L1 复核 C**：阿里谱系，`reasoning_effort` 可控，适合带推理的复算 | xhigh | 约 1.7 / 5.1 |
+| T5 | `deepseek/deepseek-v4-pro` | **L1' 同厂加算力**：只用于「同一思路要更强」，**不能充当第二意见** | high | 约 1.3 / 4 |
+
+**复核必用 T2/T3/T4 中的两家**——它们分属三个不同训练谱系。T1 与 T5 同属 DeepSeek，和我的初判共享同一类偏差，不能当独立裁判。
+
+## 二、WaveSpeed 白名单（4 个）
+
+能力面：141 个模型，**含前沿三家**（Anthropic 15 / OpenAI 23 / Google 15）。这就是 L2 / L3 的唯一出口。OpenAI 兼容接口在 `https://llm.wavespeed.ai/v1`。
+
+| # | 模型 ID | 角色 | 建议档位 | 参考价 USD /M（in / out） |
+|---|---|---|---|---|
+| W1 | `anthropic/claude-fable-5.2` | **L3 主力**：研究级数学、形式化推导、仓库级重构 | max（常规用 xhigh） | 8 / 40（cache 读 0.2） |
+| W2 | `openai/gpt-6.3-astra` | **L2 主力**：竞态根因、自主长跑、前端 | max（常规 xhigh） | 8 / 40（cache 读 0.4） |
+| W3 | `google/gemini-4-neon` | **第三方复核 / 长上下文**：与 W1、W2 不同厂商 | xhigh（成本敏感用 high） | 3 / 15 |
+| W4 | `openai/gpt-6.1-sol` | **批量低价二审**：高级数学只比 Astra 低不到 1 分 | max | 2 / 10 |
+
+## 三、明确不进白名单（以后不再重复讨论）
+
+| 模型 | 理由 |
+|---|---|
+| `anthropic/claude-opus-5.5`、`claude-sonnet-5.5` | 被 W1 覆盖；只在 W1 额度耗尽时临时顶替，不进常备名单 |
+| `google/gemini-4-carbon` / `gemini-4-argon` | 被 W3 覆盖（Neon 同代更便宜、长上下文更好） |
+| `openai/gpt-6.2-astra` / `gpt-6-sol` / `gpt-5.6-*` | 被 W2 / W4 覆盖，留旧版只会让选型犹豫 |
+| WaveSpeed 上的 qwen / deepseek / kimi / glm 系列 | 与 TokenPlus 重复，走 TokenPlus 更便宜、直连更稳 |
+| 任何图像 / 视频模型 | 本白名单只管文本推理与代码 |
+
+## 四、档位到白名单的映射（route.py 按此输出）
+
+| 档 | 场景 | 平台 | 模型 | 档位 |
+|---|---|---|---|---|
+| L0 | 日常、文档、脚本、有 oracle 的修复 | TokenPlus | T1 | high |
+| L1 | 口径复算、结论证伪（要不同前提） | TokenPlus | T2 + T3（或 T4）两家 | max / xhigh |
+| L2 | 竞态根因、自主长跑、跨文件重构、前端 | WaveSpeed | W2（重构用 W1） | xhigh，难任务 max |
+| L3 | 无 oracle 的长链推导（定理、证明、方法学判定） | WaveSpeed | W1 | max |
+| 批量 | 大量小任务的二审 | WaveSpeed | W4 | max |
+
+## 五、启用状态与前提
+
+- TokenPlus：**已接**，key 在 `~/.pi/agent/auth.json` 的 `tokenplus`，目录 46 个模型。
+- WaveSpeed：provider 已写入 `~/.pi/agent/models.json`（`apiKey` 读环境变量 `WAVESPEED_API_KEY`），**尚未存 key**——没 key 时调用会 401，届时 L2 / L3 按 SKILL.md 第五步降级处理。
+- 两份白名单都可用 `python3 scripts/route.py --check` 现场校验：会拉 TokenPlus（带 key）与 WaveSpeed（公开）的实时目录，逐条比对白名单是否还有效、是否下架。
+
+## 六、复核模型的选择顺序（避免每次纠结）
+
+1. 有数学/统计成分 → T4（qwen-3.8-max，可开推理）
+2. 有长文/规则一致性成分 → T3（glm-5.4，纯文本）
+3. 其余（代码、口径、数据） → T2（kimi-k3.1-pro，工具与多模态齐）
+4. 要第二家时，取上面顺序里**下一个没用过的**——保证两家谱系不同。
