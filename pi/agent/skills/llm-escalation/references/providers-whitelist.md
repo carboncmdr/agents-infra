@@ -50,8 +50,40 @@
 ## 五、启用状态与前提
 
 - TokenPlus：**已接**，key 在 `~/.pi/agent/auth.json` 的 `tokenplus`，目录 46 个模型。
-- WaveSpeed：provider 已写入 `~/.pi/agent/models.json`（`apiKey` 读环境变量 `WAVESPEED_API_KEY`），**尚未存 key**——没 key 时调用会 401，届时 L2 / L3 按 SKILL.md 第五步降级处理。
-- 两份白名单都可用 `python3 scripts/route.py --check` 现场校验：会拉 TokenPlus（带 key）与 WaveSpeed（公开）的实时目录，逐条比对白名单是否还有效、是否下架。
+- WaveSpeed：provider 已写入 `~/.pi/agent/models.json`（4 个白名单模型），**缺 key**——没 key 时 `pi auth check --provider wavespeed` 返回 `credentials_not_configured`，L2 / L3 按 SKILL.md 第五步降级。
+
+### 凭据放哪儿（实测确认，别写错字段）
+
+`models.json` 里两个字段含义不同，写反会静默失效：
+
+- `api`：**协议形态**，固定写 `openai-completions`（不是 key！）
+- `apiKey`：凭据，可写 `$ENV_VAR` 引用环境变量（如 `$WAVESPEED_API_KEY`）
+- 真正的 key 放 `~/.pi/agent/auth.json` 的 `wavespeed` 条目：`{"type":"api","key":"<key>"}`
+
+两处（auth.json 或同名环境变量）任一处存在即可；都放也以 auth.json 为准。
+
+验证三连：
+
+```bash
+pi auth check --provider wavespeed          # 期望 status=ready
+pi --list-models | grep wavespeed           # 期望看到 4 个白名单模型
+python3 scripts/route.py --check            # 白名单是否还在目录里
+```
+
+### 怎么「请教」（不会切换当前会话的模型）
+
+加 provider 只是把模型**变为可选**，会话使用的模型只由 `/model` 或启动参数 `--model` 决定。实际请教用独立的一次性子进程：
+
+```bash
+pi -p --no-session -ne -nc -ns \
+   --model 'wavespeed/anthropic/claude-fable-5.2:max' \
+   "$(cat /tmp/consult-prompt.md)"
+```
+
+- `-p`：跑完即退；`--no-session`：不落盘、不污染会话
+- `-ne -nc -ns`：不带我们的扩展 / AGENTS.md / 技能——让外援只用它自己的判断，不被我们的规则带偏
+- `--model` 支持 `provider/id:<thinking>`，档位直接跟在冒号后（`max` / `xhigh` / `high`）
+- 本会话的模型、上下文、会话文件全程不变；把返回文本当输入看完即可
 
 ## 六、复核模型的选择顺序（避免每次纠结）
 

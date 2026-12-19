@@ -106,6 +106,8 @@ description: >
 
 用 `python3 scripts/route.py --check` 可现场校验两份白名单是否仍有效（拉实时目录比对，价格漂移不影响，模型下架会报错）。
 
+**请教不改本会话模型**：加 provider 只是把模型变为可选；真正调用用一次性子进程 `pi -p --no-session -ne -nc -ns --model '<平台>/<模型ID>:<档位>'`，命令细节见 references/providers-whitelist.md 第五节。
+
 ## 第六步：记账与校准（否则这套判断永远不知道准不准）
 
 每次升级都追加一行到 `scripts/ledger.csv`（`route.py --log` 自动写）：
