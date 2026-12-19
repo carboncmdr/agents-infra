@@ -40,17 +40,19 @@ description: >
 
 ## 第三步：按任务类型选模型
 
-| 任务 | 首选（档位） | 备选 | 依据（细分榜，不是综合分） |
+| 任务 | 首选（平台 · 档位） | 备选 | 依据（细分榜，不是综合分） |
 |---|---|---|---|
-| 定理陈述 / 形式化推导 | Fable 5.2（max） | GPT-6.3 Astra（max） | 研究级数学榜第一 |
+| 定理陈述 / 形式化推导 | WaveSpeed · `anthropic/claude-fable-5.2`（max） | `openai/gpt-6.3-astra`（max） | 研究级数学榜第一 |
 | 形式化证明落地 | 专用 prover + 内核反馈循环 | 前沿模型 + 编译器迭代 | 专项系统远优于通用模型 |
-| 仓库级重构（保不变量） | Fable 5.2（xhigh） | Astra（max） | 仓库级修 bug 榜第一 |
-| 竞态 / 时序根因 | Astra（max） | Fable 5.2（max） | 自主终端长跑榜第一 |
-| 策略 / 结论的对抗性证伪 | Fable 5.2（max）主审 + Neon（xhigh）复核 | Astra（max）做第三方 | 主审要「不肯附和」，复核要换厂商 |
-| 口径独立复算 | Qwen3.8-Max（xhigh）或 Kimi K3.1 Pro（max） | DeepSeek V4 Pro | 要的是不共享你的前提，不是智力 |
-| 前端 / 视觉 | Astra（max） | Gemini 4 Carbon（high） | 前端代码与网页竞技场第一 |
-| 批量低价二审 | GPT-6.1 Sol（max） | GPT-6.2 Sol（max） | 高级数学只比旗舰低不到 1 分，单价四分之一 |
-| 规则 / 长文结构性重写 | Fable 5.2（high） | Opus 5.5（high） | 长文一致性；收益低于上面几类 |
+| 仓库级重构（保不变量） | WaveSpeed · `anthropic/claude-fable-5.2`（xhigh） | `openai/gpt-6.3-astra`（max） | 仓库级修 bug 榜第一 |
+| 竞态 / 时序根因 | WaveSpeed · `openai/gpt-6.3-astra`（max） | `anthropic/claude-fable-5.2`（max） | 自主终端长跑榜第一 |
+| 策略 / 结论的对抗性证伪 | WaveSpeed · `claude-fable-5.2`（max）主审 + `google/gemini-4-neon`（xhigh）复核 | `gpt-6.3-astra`（max）做第三方 | 主审要「不肯附和」，复核要换厂商 |
+| 口径独立复算 | TokenPlus · `moonshot-ai/kimi-k3.1-pro` 或 `qwen/qwen-3.8-max` | `z-ai/glm-5.4` | 要的是不共享你的前提，不是智力 |
+| 前端 / 视觉 | WaveSpeed · `openai/gpt-6.3-astra`（max） | `google/gemini-4-neon`（xhigh） | 前端代码与网页竞技场第一 |
+| 批量低价二审 | WaveSpeed · `openai/gpt-6.1-sol`（max） | `openai/gpt-6.2-sol`（max） | 高级数学只比旗舰低不到 1 分，单价四分之一 |
+| 规则 / 长文结构性重写 | WaveSpeed · `anthropic/claude-fable-5.2`（high） | TokenPlus · `z-ai/glm-5.4` | 长文一致性；收益低于上面几类 |
+
+**两个平台的固定白名单见 `references/providers-whitelist.md`——名单外的模型一律不调用**，要改名单先改那份文件。
 
 **选型纪律**：看细分榜，不看综合分。综合分只差 1～2 分的两个模型，在单个细分榜上可能差 10 分以上，而你的任务只落在其中一个细分上。
 
@@ -92,13 +94,17 @@ description: >
 3) 每组改动附可回滚的最小单元。
 ```
 
-## 第五步：外援不可用时怎么降级
+## 第五步：只有两个平台，按白名单取用
 
-先跑 `scripts/route.py` 看档位，再看当前真正接得上的 provider（`~/.pi/agent/models.json`）：
+固定的两份名单在 `references/providers-whitelist.md`，**名单外一律不调用**。
 
-- 三家前沿（OpenAI / Anthropic / Google）未接时，**L1 仍可做**——用另一个厂商的中端模型（Qwen3.8-Max xhigh、GLM-5.3、Kimi K3.1 Pro），因为 L1 要的是「不同前提」，不是「更高智力」。
-- **L2 / L3 不可降级**：没有可用的前沿模型时，不要假装自己升级了。改成「拆成更小的可验证步骤 + 人工复核节点」，并在汇报里明确说「这一步没有第二意见」。
-- 没有外援时唯一不能省的是 **O=none 且 I=高** 的场合：宁可停下来问用户，也不要给一个自信的错的结论。
+- **TokenPlus**（已接，46 个中文开源模型）：L0 主力 + L1 复核池。复核必须取 T2/T3/T4 里**两家不同谱系**的模型；同厂的 T1/T5 不能当第二意见。
+- **WaveSpeed**（provider 已配好、待存 key）：L2 / L3 的唯一出口。W1 数学与重构、W2 竞态与长跑、W3 第三方复核、W4 批量。
+- **WAVESPEED_API_KEY 未设置时，不要假装 L2/L3 可用**：改成「拆成更小的可验证步骤 + 人工复核节点」，并在汇报里明确写「这一步没有第二意见」。
+- **L1 现在就能做**，不依赖 WaveSpeed——凡是「前提可能错了」的活，先用 TokenPlus 的两家复核，性价比最高。
+- 没有外援时唯一不能省的是 **O=none 且 I=高**：宁可停下来问用户，也不要给一个自信的错的结论。
+
+用 `python3 scripts/route.py --check` 可现场校验两份白名单是否仍有效（拉实时目录比对，价格漂移不影响，模型下架会报错）。
 
 ## 第六步：记账与校准（否则这套判断永远不知道准不准）
 
@@ -128,4 +134,5 @@ ts,task_kind,oracle,files,nondeterministic,irreversible,failed_rounds,level,mode
 2. 涉及钱或不可逆？是 → 至少 L2，且要求可验证实验。
 3. 同一个问题我改了几轮？≥2 → 立刻升级，不试第三轮。
 4. 我要它「评价一下」还是「证伪一下」？评价 = 白花钱，改求证伪。
-5. 现在接得上我要的模型吗？接不上 → 按第五步降级并如实说明。
+5. 现在接得上我要的模型吗？WaveSpeed 没 key → 按第五步降级并如实说明。
+6. 我要用的模型在白名单里吗？不在 → 先改 `references/providers-whitelist.md`，不要临场加。
