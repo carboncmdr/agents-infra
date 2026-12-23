@@ -12,11 +12,12 @@
 `allowlist.json`（本目录）。守卫 `~/.pi/agent/extensions/macmini-model-guard.ts`
 **每次调用时实时读取**，所以改完不用重启会话、也不用改代码。
 
-当前两档（2026-12-06）：
+当前两档（2026-12-23）：
 
 | 档位 | 完整模型名 | 说明 |
 |---|---|---|
-| 默认（无需授权） | `tokenplus/deepseek/deepseek-v4.1-flash-1017` | TokenPlus 固定快照，思考等级 `max`；与本机 `settings.json` 的默认模型一致 |
+| 默认（无需授权） | `tokenplus/deepseek/deepseek-v4.1-flash-1214` | TokenPlus 1214，思考等级 `max`；与本机 `settings.json` 的默认模型一致（2026-12-23 加入） |
+| 默认（无需授权） | `tokenplus/deepseek/deepseek-v4.1-flash-1017` | TokenPlus 固定快照，思考等级 `max`；保留作备选 |
 | 授权（需用户同意） | （空） | 用户按需添加 |
 
 ## 授权名单怎么用
@@ -70,6 +71,12 @@ python3 ~/.pi/agent/patch/macmini-models/check.py --ping   # 在 macmini 上逐�
 - 命令不带 `--model` → 取 `settings.json` 的默认 provider/model，不在默认名单里就拦；
 - 名单缺失 / 解析失败 → 保守拦截并提示修清单；
 - 逃生标记：`# AI_AUTHORIZED_MODEL`（仅限用户当轮明确同意用授权名单里的模型，AI 不得自行添加）。
+
+## 2026-12-23 变更（全局默认切 1214）
+
+用户决定全局默认模型改为 `ds-1214-max`（`settings.json` / `models.json` 同步改）。
+本清单同步把 `tokenplus/deepseek/deepseek-v4.1-flash-1214` 加进默认名单并排在第一位
+（`pick.py` 取默认名单第一项），原 `1017` 保留作备选。
 
 ## 2026-12-06 变更（停用 magpie）
 

@@ -1,12 +1,18 @@
 {
-  "updatedAt": "2026-12-06 18:20",
-  "note": "macmini 上能用的模型分两档：defaultModels 无需用户授权即可用；authorizedModels 需用户当轮明确授权（命令末尾加 # AI_AUTHORIZED_MODEL）才可用。两档之外的模型一律不准用。用户动态维护，守卫 extensions/macmini-model-guard.ts 每次调用实时读取；选模型跑 patch/macmini-models/pick.py（它只从默认名单里挑）。2026-12-06 起默认名单按用户指定更新（变更原因见本目录 README）。",
+  "updatedAt": "2026-12-23 19:05",
+  "note": "macmini 上能用的模型分两档：defaultModels 无需用户授权即可用；authorizedModels 需用户当轮明确授权（命令末尾加 # AI_AUTHORIZED_MODEL）才可用。两档之外的模型一律不准用。用户动态维护，守卫 extensions/macmini-model-guard.ts 每次调用实时读取；选模型跑 patch/macmini-models/pick.py（它只从默认名单里挑）。2026-12-06 起默认名单按用户指定更新（变更原因见本目录 README）。2026-12-23 全局默认模型改为 1214/max，macmini 默认名单同步加 1214。",
   "defaultModels": [
+    {
+      "model": "tokenplus/deepseek/deepseek-v4.1-flash-1214",
+      "display": "DeepSeek V4.1 Flash 1214（TokenPlus）",
+      "thinking": "max",
+      "note": "2026-12-23 加入默认名单（用户指定；与本机 settings.json 默认模型一致）"
+    },
     {
       "model": "tokenplus/deepseek/deepseek-v4.1-flash-1017",
       "display": "DeepSeek V4.1 Flash 1017（TokenPlus 固定快照）",
       "thinking": "max",
-      "note": "2026-12-06 移入默认名单（macmini 的通用模型，与本机 settings.json 默认模型一致）"
+      "note": "2026-12-06 移入默认名单（macmini 的通用模型；2026-12-23 起排在 1214 之后）"
     }
   ],
   "authorizedModels": []
