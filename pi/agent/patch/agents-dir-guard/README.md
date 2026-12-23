@@ -52,6 +52,12 @@ python3 "$G" restore --from 20261215-190000
 pi 会自己写 `~/.agents` 时，`extensions/agents-dir-guard.ts` 在写入前自动开 120 秒窗口，
 不需要手动 unlock。
 
+## 跨机同步（2026-12-23）：只能单向
+
+`~/.agents` 已加入 Syncthing 的 `agents` folder：本机 `sendonly`、macmini `receiveonly`。
+推送只需读权限（`uchg` 不拦），反向写入会被本机守卫拒（`EPERM`）。因此 **macmini 侧必须保持解锁**；
+在那台机器上重新加载 `com.carboncmdr.agents-dir-guard` 会让同步断掉。
+
 ## 安装 / 卸载
 
 ```bash
