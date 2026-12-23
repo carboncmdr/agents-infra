@@ -19,7 +19,7 @@
 
 ### 私有内容目录 `~/.dev/private`（2026-11-05 用户立，工具强制）
 
-项目里那些被 `.gitignore` 忽略、但**跨机需要保持一致**的私密内容——隐私待办（`TODO.local.md` / `TODO-archive.local.md` / `CHANGELOG.local.md` / `AGENTS.local.md`）、`backup/` 备份目录、本机文档（`docs/`）、交易凭证、素材图片等——**本体统一放 `~/.dev/private/<仓库名>/<相对路径>`**，项目里同名的位置放一个**软链接**指过来。这样「项目目录 clone 下来就是干净的公开仓库」和「私密内容跨机一致」同时成立：项目代码走 GitHub，`~/.dev/private` 走 Syncthing。
+项目里那些被 `.gitignore` 忽略、但**跨机需要保持一致**的私密内容——隐私待办（`TODO.local.md` / `TODO-archive.local.md` / `CHANGELOG.local.md` / `AGENTS.local.md`）、`backup/` 备份目录、本机文档（`docs/`）、交易凭证、素材图片等——**本体统一放 `~/.dev/private/<仓库名>/<相对路径>`**，项目里同名的位置放一个**软链接**指过来。这样「项目目录 clone 下来就是干净的公开仓库」和「私密内容跨机一致」同时成立：项目代码走 GitHub，`~/.dev/private` 是两机各自的本体（2026-12-23 起不再常驻同步，macmini 需要时用 `patch/macmini-mirror/push.py private` 推过去）。
 
 - **工具**：`~/.pi/agent/patch/private-links/private-links.py`，清单 `manifest.tsv`（`仓库名<TAB>相对路径`，支持 `*` 通配）。四个子命令：`adopt`（把实体搬进 private 并原地建链接）、`materialize`（按清单建链接）、`check`（巡检：断链 / 被替换成实体 / 私有侧孤儿 / 未登记的忽略文件）、`restore`（取消接线，把本体搬回项目）。
 - **不要手建软链接**：编辑器「写临时文件再 rename」的原子保存会把链接换成实体文件（之后就不再同步了），`git clean -fdx` 也会删掉被忽略的链接。一律用脚本重建。
@@ -46,7 +46,7 @@ pi 只认 `AGENTS.override.md` / `AGENTS.md` / `AGENTS.MD` / `CLAUDE.md` / `CLAU
 - **`~/.pi/agent`：以 GitHub 镜像为兜底，不再要求飞书快照（2026-12-04 用户改规）**。改完 skills / AGENTS.md / docs / patch / extensions 后，按既定流程发布 `agents-infra` 镜像到 GitHub（`python3 ~/.pi/agent/patch/agents-infra-publish/publish.py`，已授权自动执行、不询问）；GitHub 提交历史就是回滚依据。`snapshot-guard.ts` 对该目录的写入 / 删除不再拦截。
 - **`~/.dev/private`：仍要求改前快照**。它是私有内容本体（项目里只有软链接指过来），无法从 GitHub 重建。做法：`python3 ~/.pi/agent/patch/dev-snapshots/dev-snapshots.py snapshot private`。快照 = `tar.gz`（`~/.dev/snapshots/`）+ 上传飞书云盘 `dev-snapshots/private/`，本地与云端各留最近 5 份。守卫在写入 / 删除前检查令牌——普通写入要求 **30 分钟内的快照**、删除 / 移动类要求**快照与当前内容完全一致**；令牌在 `~/.dev/private/.state/snapshot-token.json`（随 Syncthing 同步，任一侧做的快照另一侧也认）。上传失败不写令牌，后续改动继续被挡。
 - **恢复**：`dev-snapshots.py restore private [--name <文件名>]`——恢复前会自动先给现状留一份，不冲掉当前内容。
-- **两个目录的根本身永远不许删**（删共享根会让 Syncthing 对端状态难以收拾）；`snapshot-guard` 无条件拦截 `rm -rf ~/.pi/agent` / `rm -rf ~/.dev/private` 这类命令。
+- **两个目录的根本身永远不许删**（删了本体就没了、无法从 GitHub 重建）；`snapshot-guard` 无条件拦截 `rm -rf ~/.pi/agent` / `rm -rf ~/.dev/private` 这类命令。
 
 ### `.pi/` 目录只放 pi 自己要读的东西（2026-10-28 用户立；工具已硬拦截）
 

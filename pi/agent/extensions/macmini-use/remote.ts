@@ -64,7 +64,7 @@ export function buildScript(remoteCwd: string | null, command: string): string {
 	if (remoteCwd) {
 		lines.push(`cd ${shq(remoteCwd)} || {`);
 		lines.push(`  echo "[macmini-use] 远端目录不存在：${remoteCwd}" >&2`);
-		lines.push(`  echo "[macmini-use] 多半是刚在本机建的目录、Syncthing 还没同步过去（约 3 秒）；确认远端存在再跑。" >&2`);
+		lines.push(`  echo "[macmini-use] 本机建的目录不会自动到远端（2026-12-23 起 macmini 不再常驻同步）；先在远端建好或按需同步。" >&2`);
 		lines.push(`  exit 97`);
 		lines.push(`}`);
 	}

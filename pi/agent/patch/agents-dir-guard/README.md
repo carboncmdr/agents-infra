@@ -52,11 +52,12 @@ python3 "$G" restore --from 20261215-190000
 pi 会自己写 `~/.agents` 时，`extensions/agents-dir-guard.ts` 在写入前自动开 120 秒窗口，
 不需要手动 unlock。
 
-## 跨机同步（2026-12-23）：降级模式 `immutable: false`
+## 跨机同步：2026-12-23 已撤（保护恢复）
 
-`~/.agents` 已加入 Syncthing 的 `agents` folder（两机 `sendreceive` 双向）——后台服务 Syncthing 必须能写，
-与 `uchg` 不相容，因此 `policy.json` 里设 `"immutable": false`：`lock` / `check` 不再上不可变标志，
-只保留快照与审计（`status` 显示「保护降级」）。恢复保护时同步把 Syncthing `agents` folder 改回单向或暂停。
+曾试过让 `~/.agents` 随 macmini 双向同步（Syncthing `agents` folder，两机 `sendreceive`）。后台服务必须能写，
+与 `uchg` 不相容，当时置过 `"immutable": false`。**当日后来改为：macmini 临时化（像 worktree，用前推、用完清），
+同步已撤、`immutable` 已改回 `true`，两台机器的 `~/.agents` 重新上锁**。
+今后要与 macmini 同步 `~/.agents`，不要再走常驻双向——要么单向推，要么用授权中继脚本搬运。
 
 ## 安装 / 卸载
 

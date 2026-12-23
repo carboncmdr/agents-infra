@@ -84,7 +84,7 @@
 
 **Mark 已迁回本机（2026-10-26 用户决定）**：Mark 全部项目（quant-agent 及当时的三个子项目仓库）已由用户从 macmini **拷回本机**，`~/Developer/` 下的本机目录即**权威源**（已逐个核实与本机之外副本同一提交）。macmini 上的同名目录只是普通 clone；**原先的 4 个 Mark 常驻会话已于 2026-11-12 随「macmini 不再保留常驻会话」一并停止**（见全局 `AGENTS.md`「跨机协作」节）。
 
-- **2026-11-05 起架构改造（取代 2026-10-28 的「全量双向镜像」）**：**代码走 GitHub**——每台机器各自 clone / 开 worktree，靠 push → PR → CI → merge → 本地 main 快进交换代码；Syncthing **只同步三个目录**：`~/.pi/agent`（全局能力层）、`~/.dev/private`（各项目私有内容本体）、`~/.agents`（第三方 skill 落点），均双向（`~/.agents` 于 2026-12-23 加）。为避免 `.git` 冲突，**同一个仓库同一时间只在一台机器上做 git 写操作**；macmini 的 GitHub 访问已于 2026-11-05 恢复，提交 / 发版仍建议统一在本机做。非「必须用 macmini 环境（32GB / x64）」的任务，仍建议在本机会话里做。
+- **2026-11-05 起架构改造（取代 2026-10-28 的「全量双向镜像」）；2026-12-23 再改：macmini 临时化**：**代码走 GitHub**——每台机器各自 clone / 开 worktree，靠 push → PR → CI → merge → 本地 main 快进交换代码；**Syncthing 不再承担跨机同步**（`~/.pi/agent` / `~/.dev/private` / `~/.agents` 的常驻共享已撤）：macmini 当 worktree 用，用前 `patch/macmini-mirror/push.py` 推、用完 `clean.py` 清。macmini 的 GitHub 访问正常，提交 / 发版仍建议统一在本机做；非「必须用 macmini 环境（32GB / x64）」的任务仍建议在本机会话里做。
 - macmini 仍作远程算力 / 环境使用（**按需临时 tmux 会话，不再有常驻值班会话**，2026-11-12 用户决定），只是不再承载 Mark 的身份与项目。
 
 | Agent 项目 | 子项目（仓库） | 说明 |

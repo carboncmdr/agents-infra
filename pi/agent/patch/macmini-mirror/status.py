@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 已退役（2026-12-23）：macmini 改为临时算力（像 worktree，用前 push、用完 clean），
+# 常驻 Syncthing 共享已撤。本脚本仅供查阅历史配置，请改用同目录的 push.py / clean.py。
 """本机 ↔ macmini 镜像状态检查。
 
 用法：

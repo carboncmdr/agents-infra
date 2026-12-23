@@ -13,6 +13,29 @@
 
 - **镜像同步（2026-12-23）**：从全局 `~/.pi/agent` 单向发布。
   **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
+  **改了什么**：18 个文件——
+  - `pi/agent/AGENTS.md`
+  - `pi/agent/docs/agents-registry.md`
+  - `pi/agent/docs/macmini-mirror.md`
+  - `pi/agent/docs/operations/machine.md`
+  - `pi/agent/docs/operations/safety.md`
+  - `pi/agent/docs/operations/workspace.md`
+  - `pi/agent/extensions/macmini-use/classify.ts`
+  - `pi/agent/extensions/macmini-use/index.ts`
+  - `pi/agent/extensions/macmini-use/remote.ts`
+  - `pi/agent/patch/agents-dir-guard/README.md`
+  - `pi/agent/patch/agents-infra-publish/publish.py`
+  - `pi/agent/patch/macmini-mirror/setup.py`
+  - `pi/agent/patch/macmini-mirror/status.py`
+  - `pi/agent/patch/macmini-mirror/verify.py`
+  - `pi/agent/patch/macmini-use/README.md`
+  - `pi/agent/skills/macmini-use/SKILL.md`
+  - `pi/agent/patch/macmini-mirror/clean.py`
+  - `pi/agent/patch/macmini-mirror/push.py`
+  **回归风险**：无（只同步内容，不改本仓库自身逻辑）。
+
+- **镜像同步（2026-12-23）**：从全局 `~/.pi/agent` 单向发布。
+  **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
   **改了什么**：1 个文件——
   - `pi/agent/patch/macmini-watch/`
   **回归风险**：无（只同步内容，不改本仓库自身逻辑）。

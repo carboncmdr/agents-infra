@@ -1,4 +1,19 @@
-# 本机 ↔ macmini 协作与同步（2026-11-05 架构改造版）
+# 本机 ↔ macmini 协作（临时化版，2026-12-23）
+
+> **2026-12-23 用户定调：macmini 是临时算力，像 worktree——用前按需推、用完清理，不是长期主体。**
+> 所以 `~/.pi/agent` / `~/.dev/private` / `~/.agents` 的**常驻 Syncthing 共享已全部撤销**（两台机器 folder 已删，macmini 的 syncthing 与 startpi 守护已停用），
+> 改为两个脚本：
+>
+> ```bash
+> python3 ~/.pi/agent/patch/macmini-mirror/push.py            # 用之前推 ~/.pi/agent（约 4 MB，秒级）
+> python3 ~/.pi/agent/patch/macmini-mirror/push.py private    # 需要私有内容时再推 ~/.dev/private
+> python3 ~/.pi/agent/patch/macmini-mirror/clean.py           # 用完清：pi-* tmux 会话 + 运行时数据
+> ```
+>
+> 本机 Syncthing 仍保留（只与手机同步 KeePass）。下面第一至六节是 2026-11-05 的常驻同步方案，
+> **已废止但保留作历史记录**（`setup.py` / `status.py` / `verify.py` 也随之退役，不要再跑）。
+
+## （已废止）2026-11-05 常驻同步方案
 
 > **2026-11-05 起了根本变化**：项目代码不再走 Syncthing，改走 GitHub；Syncthing 只负责两个
 > 目录——`~/.dev/private`（各项目私有内容本体）与 `~/.pi/agent`（全局能力层）。

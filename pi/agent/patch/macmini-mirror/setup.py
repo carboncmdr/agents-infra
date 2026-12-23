@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
+# 已退役（2026-12-23）：macmini 改为临时算力（像 worktree，用前 push、用完 clean），
+# 常驻 Syncthing 共享已撤。本脚本仅供查阅历史配置，请改用同目录的 push.py / clean.py。
 """配置本机 ↔ macmini 的 Syncthing 双向镜像（幂等）。
+
+⚠️ 已退役，勿再运行：现在跑它会把已撤销的共享重新加回去。
 
 用法：python3 setup.py
 - 本机（MacBook Air，arm64）与 macmini（Intel，x64）各跑一个 Syncthing 守护进程；

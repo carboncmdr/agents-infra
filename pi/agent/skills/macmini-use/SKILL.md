@@ -1,13 +1,15 @@
 ---
 name: macmini-use
-description: 把重活分流到 macmini 常驻算力机（12 核 x64 / 32GB，与本机共享 ~/.pi/agent 与 ~/.dev/private；项目代码走 GitHub、各自 clone），给用户正在用的 8 核 / 8GB MacBook 减负。MUST USE 当任务里包含预计占用本机 CPU / 内存十几秒以上的编译、构建、测试套件、音视频转码、批量渲染、数据回测、大文件扫描或大下载时；当用户说「放 macmini 跑」「别卡本机」「用 macmini 的资源」「本机太卡」时；当本机内存压力大 / swap 吃满 / cmux 或 Ghostty 终端被系统杀掉 / 任务跑到一半本机卡顿需要中途迁到 macmini 时（2026-12-06 用户硬要求：保护终端进程不被 Jetsam 杀，随时判断压力、随时迁移）；当需要在 x64 / 大内存 / 长时间常驻的环境里跑东西时。当你不确定某个任务该不该分流、或需要远端工具链 / 路径映射 / 结果回传的具体跑法时，也读本 skill。NOT for：几秒内结束的短命令、需要本机 GUI / cmux / osascript / 焦点 / 剪贴板 / Keychain、需要 arm64 产物或本机 node_modules、需要操作本机专属路径（~/Downloads、~/Library、~/.ssh）。
+description: 把重活分流到 macmini 算力机（12 核 x64 / 32GB，**临时算力：像 worktree，用前按需推、用完清理，2026-12-23 起不再常驻同步**；项目代码走 GitHub、各自 clone），给用户正在用的 8 核 / 8GB MacBook 减负。MUST USE 当任务里包含预计占用本机 CPU / 内存十几秒以上的编译、构建、测试套件、音视频转码、批量渲染、数据回测、大文件扫描或大下载时；当用户说「放 macmini 跑」「别卡本机」「用 macmini 的资源」「本机太卡」时；当本机内存压力大 / swap 吃满 / cmux 或 Ghostty 终端被系统杀掉 / 任务跑到一半本机卡顿需要中途迁到 macmini 时（2026-12-06 用户硬要求：保护终端进程不被 Jetsam 杀，随时判断压力、随时迁移）；当需要在 x64 / 大内存 / 长时间常驻的环境里跑东西时。当你不确定某个任务该不该分流、或需要远端工具链 / 路径映射 / 结果回传的具体跑法时，也读本 skill。NOT for：几秒内结束的短命令、需要本机 GUI / cmux / osascript / 焦点 / 剪贴板 / Keychain、需要 arm64 产物或本机 node_modules、需要操作本机专属路径（~/Downloads、~/Library、~/.ssh）。
 ---
 
 # macmini-use：把重活分流到 macmini
 
-本机是用户**此刻正在用**的 MacBook Air（8 核 / 8GB），macmini 是 12 核 x64 / 32GB 的常驻算力机。
-两机只共享 `~/.pi/agent` 与 `~/.dev/private`（Syncthing，约 3 秒同步）；`~/Developer` **不再同步**（2026-11-05 起项目代码走 GitHub，两边各自 clone）。见
-`~/.pi/agent/docs/macmini-mirror.md`）。这个 skill 解决一件事：**把会拖慢用户的活，挪到
+本机是用户**此刻正在用**的 MacBook Air（8 核 / 8GB），macmini 是 12 核 x64 / 32GB 的算力机。
+**macmini 是临时算力，定位和 worktree 一样：用前按需推、用完清理，不是长期主体**（2026-12-23 用户定，取代此前的常驻 Syncthing 同步）——所以需要全局规则 / 技能时先
+`python3 ~/.pi/agent/patch/macmini-mirror/push.py`（约 4 MB，一两秒），任务做完
+`python3 ~/.pi/agent/patch/macmini-mirror/clean.py` 收尾（清 pi 会话与运行时数据）。`~/Developer` 走 GitHub、各自 clone（2026-11-05 起）。见
+`~/.pi/agent/docs/macmini-mirror.md`。这个 skill 解决一件事：**把会拖慢用户的活，挪到
 macmini 上跑，再把结果带回来。**
 
 判断准则是「**用户的本机要流畅**」，不是「尽量多用远端」。几秒能跑完的命令在本机跑更快
@@ -219,8 +221,9 @@ macmini_run: pgrep -f /tmp/macmini-jobs/job-xxxx.sh >/dev/null && echo running |
 
 ## 六、结果怎么拿回来
 
-- **写进 `~/Developer` 或 `~/.pi/agent` 的产物**：等 3 秒左右 Syncthing 自动同步回本机，
-  本机直接读就行；不放心就跑 `python3 ~/.pi/agent/patch/macmini-mirror/status.py` 看是否同步完。
+- **写进远端 `~/.pi/agent` 的产物**：本机不自动收到（2026-12-23 起不再常驻同步）——
+  `rsync -av mac-mini:.pi/agent/<相对路径> ~/.pi/agent/<相对路径>` 拉回来，或在远端直接改完拿结论。
+- **写进远端 `~/Developer` 的产物**：那里只是普通 clone，产物不会回流（走 GitHub 提交推送，或 `scp` / `rsync` 拉 `/tmp`）。
 - **写在 `/tmp` 的产物**：`scp mac-mini:/tmp/x ./` 或
   `rsync -av mac-mini:/tmp/out/ ~/Developer/<项目>/tmp/out/` 直接拉回来。
   超过几百 MB 的东西优先 rsync，不要塞进镜像目录（会双份占盘 + 徒增同步流量）。
