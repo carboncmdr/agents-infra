@@ -43,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -119,10 +120,14 @@ def syncthing_key() -> tuple[str, str] | None:
 
 
 def wait_idle(timeout_s: int = 180) -> bool:
-    """等 Syncthing 的 pi-agent 目录收敛到 idle。"""
+    """等 Syncthing 的 pi-agent 目录收敛到 idle。
+
+    2026-12-23 起 macmini 改为临时化（不再常驻同步），`pi-agent` folder 已撤：
+    查不到该 folder（404）就直接跳过收敛检查，不报 WARN。
+    """
     info = syncthing_key()
     if not info:
-        print("[WARN] 读不到 Syncthing 配置，跳过收敛检查")
+        print("[INFO] 无 Syncthing 配置，跳过收敛检查")
         return True
     key, base = info
     deadline = time.time() + timeout_s
@@ -131,6 +136,12 @@ def wait_idle(timeout_s: int = 180) -> bool:
             req = urllib.request.Request(f"{base}/rest/db/status?folder=pi-agent",
                                          headers={"X-API-Key": key})
             st = json.loads(urllib.request.urlopen(req, timeout=10).read())
+        except urllib.error.HTTPError as e:  # noqa: PERF203
+            if e.code == 404:
+                print("[INFO] 没有 pi-agent 共享（按需推送模式），跳过收敛检查")
+                return True
+            print(f"[WARN] 查询 Syncthing 状态失败（{e}），跳过收敛检查")
+            return True
         except Exception as e:  # noqa: BLE001
             print(f"[WARN] 查询 Syncthing 状态失败（{e}），跳过收敛检查")
             return True

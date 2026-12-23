@@ -2,8 +2,8 @@
  * macmini-use：把重活分流到 macmini 的常驻算力机，给本机（用户正在用的 MacBook）减负。
  *
  * 2026-11-03 用户立：本机是 8 核 / 8GB 的 MacBook Air，用户此刻就在用它；macmini 是
- * 12 核 / 32GB 的常驻算力机；2026-11-05 起两机只共享 `~/.pi/agent` 与 `~/.dev/private`，
- * 项目代码走 GitHub、各自 clone（见
+ * 12 核 / 32GB 的常驻算力机；**2026-12-23 用户定调：macmini 是临时算力，像 worktree——用前按需推、用完清理，不是长期主体**——
+ * 常驻的 Syncthing 共享已撤（`patch/macmini-mirror/push.py` 推、`clean.py` 清）；项目代码走 GitHub、各自 clone（见
  * `~/.pi/agent/docs/macmini-mirror.md`）。目标是「用户的日常操作要流畅」，所以：
  *
  *   ① **每轮触发判断**：`before_agent_start` 往系统提示里追加一段很短的「分流判断」
@@ -19,8 +19,8 @@
  *      与 swap 使用率；压力「重」时把中等内存命令（npm/pnpm 脚本、vite/tsc、node、xcodebuild、
  *      docker、Chrome headless …）也纳入拦截，并在任务进行中每 45 秒采样一次——压力升到「重」
  *      就发一条 steer 消息，要求立刻停掉本机重活、改用 macmini_run 重跑（中途迁移）。
- *   ④ **镜像安全**：远端 `rm -rf` 会经 Syncthing 删到本机，所以 `macmini_run` 里递归
- *      删除镜像目录默认拒绝（/tmp 除外），要删须带 `AI_REMOTE_RM_OK` 并说清理由。
+ *   ④ **删除守护**：远端 `rm -rf` 会毁掉推过去的全局配置副本（`~/.pi/agent`）与私有内容（`~/.dev/private`），
+ *      所以 `macmini_run` 里递归删除这两个目录默认拒绕（/tmp 除外），要删须带 `AI_REMOTE_RM_OK` 并说清理由。
  *      **git 不再限制（2026-11-05 用户立）**：`~/Developer` 不再同步、每台机器各自 clone，
  *      旧的「git 只读」前提（两边共写一份 `.git`）已消失——macmini 可以正常 fetch / pull /
  *      提交 / 推送；唯一保留的是团队通用的 remote main 锁定（改动走分支 + PR + CI，由

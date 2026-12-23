@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 已退役（2026-12-23）：macmini 改为临时算力（像 worktree，用前 push、用完 clean），
+# 常驻 Syncthing 共享已撤。本脚本仅供查阅历史配置，请改用同目录的 push.py / clean.py。
 """逐字节校验本机 ↔ macmini 共享目录是否完全一致。
 
 用法：python3 verify.py [private|pi-agent|agents|all|developer(过渡期旧共享)]

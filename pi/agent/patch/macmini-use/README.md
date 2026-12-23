@@ -63,10 +63,10 @@ load 变化），因此不会每轮破坏 prompt 缓存。内容口径：本机 
 
 - **git 写**：`macmini_run` 复用 `git-readonly-guard.ts` 的 `checkCommand` 判定，写操作直接拒绝。
   这一条比 macmini 侧的守卫更早——ssh 直接跑 bash 不经过 pi 的 `tool_call`，必须由本工具拦。
-- **递归删除**：非 `/tmp` 的 `rm -r` 默认拒绝（远端删除会经 Syncthing 删到本机），
+- **递归删除**：非 `/tmp` 的 `rm -r` 默认拒绝（远端 `~/.pi/agent` / `~/.dev/private` 是推过去的副本，删了得重推；2026-12-23 起不再常驻同步），
   带 `# AI_REMOTE_RM_OK` 才放行。
 - 后台任务的脚本与日志都在远端 `/tmp/macmini-jobs/`（不在共享范围内，不会回流）。
-- **2026-11-05 起**：macmini 上的项目目录是独立 clone，git 读写正常；只有 `~/.pi/agent` 与 `~/.dev/private` 是共享目录。
+- **2026-12-23 起（现行）**：macmini 是临时算力（像 worktree）——常驻同步已撤，用前 `patch/macmini-mirror/push.py` 推全局能力层、用完 `clean.py` 清；项目目录始终是独立 clone。
 
 ## 四、验证
 

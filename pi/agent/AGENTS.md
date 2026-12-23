@@ -256,12 +256,12 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 
 > 完整细则：`~/.pi/agent/docs/operations/safety.md`（「禁止 Agent 自行关闭 xpilot（必须用户授权；已硬拦截并向用户汇报）」节）。
 
-### `~/.agents/` 目录守护：只允许授权写入者（2026-12-15 用户立，内核级拦截；2026-12-23 降级）
+### `~/.agents/` 目录守护：只允许授权写入者（2026-12-15 用户立，内核级拦截）
 
 `~/.agents/` 只允许**授权写入者（cmux / ghostty / pi）**写入，其它程序 / App / 进程一律不许写，含所有层级子目录。
 
 - **预防**：全树置 macOS 不可变标志 `uchg`——任何进程往里写都 `EPERM`，不看进程名、不需 root。
-- **2026-12-23 降级（现行）：该目录改为本机 ↔ macmini 双向 Syncthing 同步，后台服务必须能写，`uchg` 与双向同步不兼容**——`policy.json` 置 `"immutable": false`，只留快照与审计（`guard.py status` 显示「保护降级」）。现状态下第三方安装器写 `~/.agents` **不再被内核拦**；恢复保护 = 改回 `true` + `guard.py lock`，同时把 Syncthing `agents` folder 改回单向或暂停。
+- **2026-12-23：该目录的 Syncthing 同步已撤（macmini 改为临时化，不再常驻同步），保护已恢复**（两台机器 `policy.json` `immutable: true`）；若今后要让它跨机双向同步，不能再走常驻同步（需中继搬运或先确认降级）。
 - **授权**：`guard.py unlock --ttl <秒>` 临时开窗口（只有 `state/agents-guard/policy.json` 里 `authorized` 登记的身份能解锁，其它进程直接被拒）；pi 自己写入时由扩展自动开 60 秒窗口。
 - **巡检**：LaunchAgent 每 60 秒检查，token 到期自动上锁；**无 token 却有人摘了标志** → 重新上锁 + 通知 + 审计；每次上锁记快照，可 `restore` 回滚。
 
@@ -308,7 +308,7 @@ KeePass 数据库（`*.kdbx`）与密钥文件（`~/Key/` 下）**丢了就回�
 
 ### 跨机协作：macmini 按需会话（2026-11-12 用户改写：不再保留常驻会话）
 
-- **重活默认分流到 macmini（2026-11-03 用户立，工具强制）**：本机是用户**此刻正在用**的 MacBook Air（8 核 / 8GB），macmini 是 12 核 x64 / 32GB 的常驻算力机，与本机共享 `~/.pi/agent`、`~/.dev/private`、`~/.agents` 三个目录（均双向）（项目代码走 GitHub、各自 clone，2026-11-05 起 `~/Developer` 不再同步）。**每条指令先判断一次「里面的重活要不要放 macmini」**：预计占本机 CPU / 内存十几秒以上的编译、构建、测试套件、音视频转码、批量渲染、数据回测、大文件扫描 / 大下载，一律用 `macmini_run` 工具在远端跑（长任务传 `background:true`、之后 tail 日志取结果），不要在本机硬扛；几秒内结束的短命令、需要 GUI / cmux / osascript / 焦点 / 剪贴板、需要 arm64 产物或本机 `node_modules`、git 写与 gh 发版、操作未镜像路径（`~/Downloads`、`/Volumes`、`~/Library` 等）的留本机。判断标准是**用户的本机要流畅**，不是「尽量多用远端」。判定细则、远端工具链实况与常见重活跑法见 skill `macmini-use`；配套工具强制见 `~/.pi/agent/extensions/macmini-use/`（每轮注入分流判断 + 拦重型本机命令，逃生门 `# AI_LOCAL_OK: <理由>`；macmini 上不生效）。**用 macmini 时 pi 输入框下方会亮一行「🖥  当前使用的是 macmini」（前台调用 / `/macmini …` / `ssh mac-mini …` / `background:true` 的后台任务），用完自动撤——亮着就代表那个时刻确实在占用远端算力（2026-11-04 用户立）。**
+- **重活默认分流到 macmini（2026-11-03 用户立，工具强制）**：本机是用户**此刻正在用**的 MacBook Air（8 核 / 8GB），macmini 是 12 核 x64 / 32GB 的算力机；**macmini 是临时算力，像 worktree：用前按需推（`patch/macmini-mirror/push.py`）、用完清理（`clean.py`），不再常驻同步**（2026-12-23 用户定）；项目代码走 GitHub、各自 clone（2026-11-05 起 `~/Developer` 不再同步）。**每条指令先判断一次「里面的重活要不要放 macmini」**：预计占本机 CPU / 内存十几秒以上的编译、构建、测试套件、音视频转码、批量渲染、数据回测、大文件扫描 / 大下载，一律用 `macmini_run` 工具在远端跑（长任务传 `background:true`、之后 tail 日志取结果），不要在本机硬扛；几秒内结束的短命令、需要 GUI / cmux / osascript / 焦点 / 剪贴板、需要 arm64 产物或本机 `node_modules`、git 写与 gh 发版、操作未镜像路径（`~/Downloads`、`/Volumes`、`~/Library` 等）的留本机。判断标准是**用户的本机要流畅**，不是「尽量多用远端」。判定细则、远端工具链实况与常见重活跑法见 skill `macmini-use`；配套工具强制见 `~/.pi/agent/extensions/macmini-use/`（每轮注入分流判断 + 拦重型本机命令，逃生门 `# AI_LOCAL_OK: <理由>`；macmini 上不生效）。**用 macmini 时 pi 输入框下方会亮一行「🖥  当前使用的是 macmini」（前台调用 / `/macmini …` / `ssh mac-mini …` / `background:true` 的后台任务），用完自动撤——亮着就代表那个时刻确实在占用远端算力（2026-11-04 用户立）。**
 - **夜间禁时段（2026-12-07 用户立、2026-12-14 改为 01:00–08:00，工具强制）**：**北京时间 01:00 – 08:00 禁止使用 macmini**。此间不发起任何新的 macmini 操作——`macmini_run`（同步 / 后台）、`macmini_status`、`ssh mac-mini …`、本地 `macmini` CLI 一律拦下；本轮的活在本机做，几秒级命令照常，重活延后到 08:00 之后或先问用户（不要为了腾本机内存去绕守卫）。**唯一放行**：收尾禁时段前已经跑起来的远端后台任务——`tail` / `cat` / `grep` `/tmp/macmini-jobs/*.log`、`pgrep` 探进程、`tmux kill-session -t pi-mm-*` 停任务（否则夜里任务一旦要停就停不掉）。这条规则没有 AI 端逃生门：夜间确实要用 macmini，只能由用户本人手敲 `/macmini` 或自己在终端操作（AI 不得用任何标记绕过）。判定纯函数在 `~/.pi/agent/extensions/macmini-use/nightgate.ts`、接线在 `index.ts`；夜间时每轮分流判断与内存压力提醒同步改口「本机做或延后」，不再建议搬 macmini。边界：用户手敲 `/macmini` 是用户本人的操作，照常执行并提示当前处于禁时段（守卫管的是 AI 自主使用）。
 - **保护本机终端进程：内存压力是独立判据，任务中途也要随时判断、随时迁移（2026-12-06 用户立，工具强制）**：分流不只为了「跑得快」，更是为了**别让 macOS 的 Jetsam 把 cmux / Ghostty 这些终端进程当内存压力源杀掉**（上周真实发生）。两条硬要求——① **随时判断**：不只在任务开头，**任务进行中**也持续看本机内存压力与负载；② **中途迁移**：压力升到「重」就**立刻**停掉本机的吃内存任务（后台任务 `background_stop` / 前台进程 `kill`）并用 `macmini_run` 重跑——能断点续跑就续，不能就整段搬，**不等当前任务跑完**。
 
