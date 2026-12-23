@@ -63,7 +63,7 @@ python3 "$G" restore --list                  # 快照列表（回滚 --from <名
 
 局限（诚实）：身份靠环境变量识别，**由 cmux / Ghostty 敲出的命令、以及 pi 自己执行的命令都会被当作「你本人在操作」**——这是有意设计；真正的防护目标是**没人敲命令就自己往里写的过程**（GUI App 自带安装器、后台服务、被拉起的脚本）。要连「同用户蓄意 `chflags nouchg`」也堵死，需升级成 root 级 `schg`（每次写入要 sudo），见 README。
 
-**例外：跨机同步（2026-12-23 用户要求把 `~/.agents` 同步到 macmini）只做单向**。本机 `sendonly`、macmini `receiveonly`（folder id `agents`）：推送只需读权限，`uchg` 不拦；反向写入会被本机守卫拒绝，所以做不到双向。代价：macmini 侧 `~/.agents` 必须保持解锁（不可变标志已摘、那台机器上的 guard 守护未加载），**在 macmini 上重新加载 `com.carboncmdr.agents-dir-guard` 会让同步断掉**。
+**降级：跟跨机双向同步（2026-12-23 用户要求 `~/.agents` 双向同步，取代当日早先的单向方案）**。双向（folder id `agents`，两机 `sendreceive`）需要后台守护进程 Syncthing 能往里写，与 `uchg` 不相容，所以 `policy.json` 里置 `"immutable": false`（两台机器均设）：`guard.py lock` / `check` 不再上不可变标志、只保留快照与审计（`status` 显示「保护降级」）。这意味着**第三方安装器写 `~/.agents` 不再被内核拦**，守卫只剩可回滚快照。恢复保护：把 `immutable` 改回 `true` 并 `guard.py lock`（同时得把 Syncthing 的 `agents` folder 改回单向或暂停）。
 
 > 实现与安装：`~/.pi/agent/patch/agents-dir-guard/`（`guard.py` + `install.sh` + `README.md`）；pi 端协作：`~/.pi/agent/extensions/agents-dir-guard.ts`。
 
