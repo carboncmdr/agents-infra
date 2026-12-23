@@ -4,9 +4,6 @@
 # - 项目里的同名位置是软链接，指向本体（软链接不进 git，靠 .git/info/exclude 忽略）
 # - 只登记「跨机需要保持一致的私密内容」；缓存 / 构建产物 / 机器本地配置不登记
 AgentCortex	monetization-plan.md
-apply-agent	CHANGELOG.local.md
-apply-agent	backup
-apply-agent	docs
 trading-agent	.pi/skills/trade/accounts.json
 trading-agent	.pi/skills/trade/config.json
 trading-agent	.pi/skills/trade/feishu.local.json
@@ -42,7 +39,9 @@ SiteBuilderAgent	artifacts
 SiteBuilderAgent	docs
 SiteBuilderAgent	site/config.js
 social-agent	AGENTS.local.md
+social-agent	CHANGELOG.local.md
 social-agent	assets/brand/photo
+social-agent	docs/apply
 social-agent	docs/articles/ai-trading
 ToolCallingRules	quick-profit-plan.md
 ToolCallingRules	中国网盘拉新活动汇总.md
