@@ -31,10 +31,11 @@
                   MacBook Air（arm64）        Mac mini（x64 / 32GB）
                   ~/Developer（各自 clone）    ~/Developer（各自 clone）
                             │                          │
-                     Syncthing 双向（两个目录）
+                     Syncthing 双向（private / pi-agent）
                             │                          │
         ~/.dev/private  ◄────┤                          ├────►  ~/.dev/private
         ~/.pi/agent     ◄────┘                          └────►  ~/.pi/agent
+        ~/.agents       ─────►  单向 sendonly            ─────►  ~/.agents（receiveonly）
 ```
 
 - 两台机器各自 clone、各自建 worktree、各自跑 add → commit → push → PR → CI → merge，
@@ -43,12 +44,15 @@
 - 全局能力层 `~/.pi/agent` 两边仍逐字节一致（双向），所以任何一台机器都能改规则 / 技能；
   **开源镜像只在本机（MacBook）上生成并推送**（单 pusher，见 `docs/capability-sync.md`；2026-11-16 从 macmini 迁回本机，macmini 上的仓库副本已删除）。
 
-## 三、同步范围（两个目录）
+## 三、同步范围（三个目录）
 
 | folder id | 本机 | macmini | 模式 | 内容 | 排除项 |
 |---|---|---|---|---|---|
 | `private` | `~/.dev/private` | `~/.dev/private` | 双向 | 各项目私有内容**本体**（`private-links` 的软链接指过来） | `.DS_Store`、`._*` |
 | `pi-agent` | `~/.pi/agent` | `~/.pi/agent` | 双向 | 全局能力层（`AGENTS.md` / `skills/` / `docs/` / `patch/` / `extensions/` / `prompts/` / `themes/` / 配置） | `sessions/`、`state/`、`logs/`、`tmp/`、`intercom/`、`npm/`、`bin/`、运行时缓存、`trust.json`、`skills/anysearch/runtime.conf`、`patch/session-link/*.json`、`__pycache__`、`*.log`、`*.lock` |
+| `agents` | `~/.agents` | `~/.agents` | **单向**（本机 sendonly → macmini receiveonly，2026-12-23 加） | 第三方 agent / 技能安装器落点（`.skill-lock.json`、`skills/`） | `.DS_Store`、`._*` |
+
+> `agents` 只能单向：本机 `~/.agents` 全树 `uchg`（`patch/agents-dir-guard`），后台服务写不进去；macmini 侧需保持解锁才能接收。详见 `docs/operations/safety.md`「`~/.agents/` 目录守护」节的例外说明。
 
 > **`pi-alt` folder 已退役（2026-11-23）**：双身份取消、`~/.pi-alt` 整体归档，这层同步已从两台机器移除（`patch/macmini-mirror/setup.py --drop-pi-alt`）。原来「私有团队单独一套配置」的需求已被「一套规则 + 可见性判定」取代。
 
@@ -86,7 +90,7 @@
 # 状态（链路、是否同步完、错误、冲突数）
 python3 ~/.pi/agent/patch/macmini-mirror/status.py
 
-# 逐字节校验（只覆盖 private / pi-agent 两个目录，快；初始化或大改后跑一次）
+# 逐字节校验（默认覆盖 private / pi-agent / agents，快；初始化或大改后跑一次）
 python3 ~/.pi/agent/patch/macmini-mirror/verify.py
 
 # 重建 / 补齐 Syncthing 配置（幂等）
@@ -111,6 +115,14 @@ ssh -L 8385:127.0.0.1:8384 mac-mini    # 浏览器打开 http://127.0.0.1:8385
 ### 2026-10-28（旧拓扑建立）
 - macmini 原有内容归档在 `~/Archive-Migrated/mirror-seed-20261028-202611/`（约 910MB），未删除。
 - 旧的单向同步（`patch/sync-to-macmini/watcher.js`、launchd `com.xhq.pi-sync-macmini`）已停用。
+
+### 2026-12-23（新增 `~/.agents` 单向同步）
+- 新增 Syncthing 共享 `agents`：本机 `sendonly`、macmini `receiveonly`，路径各自 `~/.agents`，
+  `setup.py` / `verify.py` 已同步收录（`python3 verify.py agents` 可逐字节比对）。
+- 为何只能单向：本机 `~/.agents` 全树 `uchg`（`patch/agents-dir-guard`），后台服务（Syncthing）
+  写不进去；反向改动到不了本机。macmini 侧 `~/.agents` 必须保持解锁（不可变标志已摘）才能
+  接收，**如果 macmini 上重新加载 `com.carboncmdr.agents-dir-guard` 守护，同步会断**。
+- 版本库：`~/.syncthing-versions/agents`（staggered，保留 30 天）。
 
 ### 2026-11-05（本次改造）
 - 新建 `~/.dev/private`，把 13 个仓库共 99 项被忽略的私密内容（约 168 MB）从项目里搬成本体，

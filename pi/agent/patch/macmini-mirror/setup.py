@@ -3,7 +3,7 @@
 
 用法：python3 setup.py
 - 本机（MacBook Air，arm64）与 macmini（Intel，x64）各跑一个 Syncthing 守护进程；
-- 两个共享目录：~/.pi/agent（全局能力层）、~/.dev/private（私有本体）；
+- 共享目录：~/.pi/agent（全局能力层）、~/.dev/private（私有本体）、~/.agents（单向 sendonly→receiveonly，见下）；
   2026-11-23 起 `~/.pi-alt` 已退役（双身份取消），不再建这层同步，旧的用 `--drop-pi-alt` 移除。
 - 排除项写在各自目录根的 .stignore（见同目录 stignore-* 模板）。
 
@@ -178,6 +178,10 @@ def main():
     ensure_folder(LOCAL, lk, folder_spec(
         "private", "私有内容本体（~/.dev/private）", "/Users/xhq/.dev/private",
         [lid, rid], "/Users/xhq/.syncthing-versions/private"), False)
+    # ~/.agents：本机 uchg 守卫拒后台服务写入，所以只能单向 sendonly（macmini 侧 receiveonly）
+    ensure_folder(LOCAL, lk, folder_spec(
+        "agents", "~/.agents (skills)", "/Users/xhq/.agents",
+        [lid, rid], "/Users/xhq/.syncthing-versions/agents", "sendonly"), False)
 
     print("== macmini ==")
     ensure_device(LOCAL, rk, lid, "MacBook-Air-xhq", f"tcp://{LOCAL_IP}:22000", True)
@@ -192,6 +196,9 @@ def main():
     ensure_folder(LOCAL, rk, folder_spec(
         "private", "私有内容本体（~/.dev/private）", "/Users/mac/.dev/private",
         [rid, lid], "/Users/mac/.syncthing-versions/private"), True)
+    ensure_folder(LOCAL, rk, folder_spec(
+        "agents", "~/.agents (skills)", "/Users/mac/.agents",
+        [rid, lid], "/Users/mac/.syncthing-versions/agents", "receiveonly"), True)
 
     if drop_dev:
         print("== 移除 developer 共享（代码改走 GitHub）==")

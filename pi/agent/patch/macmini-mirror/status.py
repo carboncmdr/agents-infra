@@ -17,11 +17,12 @@ from pathlib import Path
 HOME = Path.home()
 LOCAL = "http://127.0.0.1:8384"
 REMOTE_HOST = "mac-mini"
-FOLDERS = ["private", "pi-agent"]  # 2026-11-05：代码不再同步，developer 共享将在 macmini 重新 clone 后移除
+FOLDERS = ["private", "pi-agent", "agents"]  # 2026-11-05：代码不再同步，developer 共享将在 macmini 重新 clone 后移除；2026-12-23 加 agents（单向）
 ROOTS = {
     "private": (HOME / ".dev/private", "/Users/mac/.dev/private"),
     "developer": (HOME / "Developer", "/Users/mac/Developer"),
     "pi-agent": (HOME / ".pi/agent", "/Users/mac/.pi/agent"),
+    "agents": (HOME / ".agents", "/Users/mac/.agents"),
 }
 LOCAL_CONFIG = HOME / "Library/Application Support/Syncthing/config.xml"
 REMOTE_CONFIG = '"$HOME/Library/Application Support/Syncthing/config.xml"'
