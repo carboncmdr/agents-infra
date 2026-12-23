@@ -1,0 +1,10 @@
+{
+  "targets": [
+    ["100.109.98.106", 22],
+    ["192.168.1.103", 22]
+  ],
+  "connect_timeout": 4,
+  "fail_threshold": 2,
+  "gap_fast": 300,
+  "renotify_hours": 0
+}
