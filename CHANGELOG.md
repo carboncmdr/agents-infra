@@ -13,6 +13,19 @@
 
 - **镜像同步（2026-12-23）**：从全局 `~/.pi/agent` 单向发布。
   **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
+  **改了什么**：8 个文件——
+  - `pi/agent/AGENTS.md`
+  - `pi/agent/docs/agents-registry.md`
+  - `pi/agent/docs/macmini-mirror.md`
+  - `pi/agent/docs/operations/machine.md`
+  - `pi/agent/docs/operations/safety.md`
+  - `pi/agent/patch/agents-dir-guard/README.md`
+  - `pi/agent/patch/agents-dir-guard/guard.py`
+  - `pi/agent/patch/macmini-mirror/setup.py`
+  **回归风险**：无（只同步内容，不改本仓库自身逻辑）。
+
+- **镜像同步（2026-12-23）**：从全局 `~/.pi/agent` 单向发布。
+  **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
   **改了什么**：9 个文件——
   - `pi/agent/AGENTS.md`
   - `pi/agent/docs/agents-registry.md`

@@ -50,6 +50,9 @@ DEFAULT_POLICY = {
     "ttl_default": 600,
     "ttl_max": 3600,
     "snapshots_keep": 5,
+    # 2026-12-23：~/.agents 改为跨机双向同步后，后台服务（Syncthing）必须能写，
+    # uchg 与双向同步不兼容 → 置 false 时只保留快照 / 审计，不上不可变标志。
+    "immutable": True,
 }
 
 UCHG = 0x00000002  # UF_IMMUTABLE
@@ -320,7 +323,10 @@ def cmd_status(args) -> int:
     if root.exists():
         f = st["flags"]
         print(f"不可变标志    : {f['immutable']} 个路径已锁 / {f['writable']} 个可写")
-    print(f"当前状态      : {'🔒 已守护（外部写入被拒）' if st['blocked'] else '⚠️  未完全锁定'}")
+    if not pol.get("immutable", True):
+        print("当前状态      : ⚠️  保护降级（policy.immutable=false：只快照 / 审计，不上标志——跨机双向同步需要）")
+    else:
+        print(f"当前状态      : {'🔒 已守护（外部写入被拒）' if st['blocked'] else '⚠️  未完全锁定'}")
     if tok:
         left = int(float(tok.get("expires_at", 0)) - time.time())
         print(f"写入令牌      : {tok.get('as')} / 剩余 {max(left, 0)} 秒 / 理由：{tok.get('reason') or '（未填）'}")
@@ -333,6 +339,14 @@ def cmd_status(args) -> int:
 
 
 def do_lock(root: Path, reason: str, who: str = "system") -> int:
+    immutable = bool(policy().get("immutable", True))
+    if not immutable:
+        # 保护降级：只保快照与审计，不上标志（否则 Syncthing 等后台服务写不进来）
+        ok, failed = set_flags(root, False)
+        TOKEN_FILE.unlink(missing_ok=True)
+        snap = snapshot(root, note=f"lock-no-immutable:{reason}")
+        audit("lock_immutable_off", by=who, reason=reason, cleared=ok, failed=len(failed), snapshot=snap.name)
+        return 0
     ok, failed = set_flags(root, True)
     TOKEN_FILE.unlink(missing_ok=True)
     snap = snapshot(root, note=f"lock:{reason}")
@@ -347,6 +361,9 @@ def cmd_lock(args) -> int:
         return 4
     rc = do_lock(root, args.reason or "manual")
     st = flags_state(root)
+    if not policy().get("immutable", True):
+        print(f"ℹ️  保护降级中（policy.immutable=false）：未上标志，{st['writable']} 个路径可写；已记快照与审计")
+        return rc
     print(f"🔒 已上锁：{st['immutable']} 个路径不可变")
     return rc
 
@@ -395,6 +412,14 @@ def cmd_check(args) -> int:
     if not root.exists():
         audit("check_missing_target", target=str(root))
         return 4
+    if not policy().get("immutable", True):
+        # 保护降级（immutable=false）：不巡检、不上锁；若残留标志就清掉，保证后台服务可写
+        st = flags_state(root)
+        if st["immutable"] > 0:
+            set_flags(root, False)
+            audit("immutable_off_cleared_stale_flags", paths=st["immutable"])
+            print("ℹ️  保护降级中：已清掉残留的不可变标志")
+        return 0
     tok = read_token()
     st = flags_state(root)
 
