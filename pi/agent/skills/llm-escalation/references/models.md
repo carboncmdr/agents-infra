@@ -36,7 +36,7 @@
 
 以 `~/.pi/agent/models.json` 为准，写本页时只有：
 
-- TokenPlus：DeepSeek V4.1 Flash（固定快照 / 自动路由）
+- TokenPlus：DeepSeek V4.1 Flash（固定快照 / 自动路由）、hy4.1-flash（腾讯混元 Flash，2026-12-24 接入，1214 档的便宜替身）
 - 火山 coding-plan：GLM 5.3 / 5.3-flash、Doubao Seed 2.1、DeepSeek V4 Pro / V4.1 Flash、Kimi K2.7-Code / K2.8-Preview / K3、MiniMax M3
 - 百炼：Qwen3.8-Max（xhigh 可用）
 
