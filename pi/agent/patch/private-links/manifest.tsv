@@ -41,7 +41,6 @@ SiteBuilderAgent	site/config.js
 social-agent	AGENTS.local.md
 social-agent	CHANGELOG.local.md
 social-agent	assets/brand/photo
-social-agent	docs/apply
 social-agent	docs/articles/ai-trading
 ToolCallingRules	quick-profit-plan.md
 ToolCallingRules	中国网盘拉新活动汇总.md
