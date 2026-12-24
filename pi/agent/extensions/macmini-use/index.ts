@@ -236,6 +236,8 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("agent_settled", async () => {
 		agentBusy = false;
+		// 一轮结束：前台调用必然已结束，清掉没销号的残留（tool_result 偶尔拿不到 toolCallId）
+		indicator.settle();
 	});
 
 	pi.on("session_start", async (_event, ctx) => {

@@ -81,6 +81,13 @@ export interface MacminiIndicator {
 	end(id: string): void;
 	/** 登记一个远端后台任务（已经在 macmini 上跑起来的那种）。 */
 	trackJob(job: RemoteJob): void;
+	/**
+	 * 一轮结束（agent_settled）：前台调用必然已经结束，清掉没销号的 inflight 残留。
+	 * 2026-12-24 修：tool_result 偶尔拿不到 toolCallId（并行调用时的边界情况），
+	 * 只靠 tool_result 销号会漏，指示条就跨轮挂着不走，显示「N tasks」而远端其实早空了。
+	 * 后台任务（jobs）由存活性轮询管，不受这里影响。
+	 */
+	settle(): void;
 	/** 清空全部登记并撤掉指示器（会话开始 / 结束、扩展卸载时用）。 */
 	reset(ctx?: ExtensionContext): void;
 	/**
@@ -183,11 +190,21 @@ export function createIndicator(): MacminiIndicator {
 			if (!unchanged) render();
 		},
 		begin(id: string) {
-			inflight.set(id || `anon-${Date.now()}`, Date.now());
+			const key = id || `anon-${Date.now()}`;
+			inflight.set(key, Date.now());
+			debugLog(`begin ${key}`);
 			render();
 		},
 		end(id: string) {
-			if (inflight.delete(id)) render();
+			const removed = inflight.delete(id);
+			debugLog(`end ${id} removed=${removed} left=${inflight.size}`);
+			if (removed) render();
+		},
+		settle() {
+			if (inflight.size === 0) return;
+			debugLog(`settle clear inflight=${inflight.size}`);
+			inflight.clear();
+			render();
 		},
 		trackJob(job: RemoteJob) {
 			if (!job?.scriptPath) return;
