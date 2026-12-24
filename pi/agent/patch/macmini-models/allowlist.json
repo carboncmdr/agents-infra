@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-23 19:05",
-  "note": "macmini 上能用的模型分两档：defaultModels 无需用户授权即可用；authorizedModels 需用户当轮明确授权（命令末尾加 # AI_AUTHORIZED_MODEL）才可用。两档之外的模型一律不准用。用户动态维护，守卫 extensions/macmini-model-guard.ts 每次调用实时读取；选模型跑 patch/macmini-models/pick.py（它只从默认名单里挑）。2026-12-06 起默认名单按用户指定更新（变更原因见本目录 README）。2026-12-23 全局默认模型改为 1214/max，macmini 默认名单同步加 1214。",
+  "updatedAt": "2026-12-24 14:33",
+  "note": "macmini 上能用的模型分两档：defaultModels 无需用户授权即可用；authorizedModels 需用户当轮明确授权（命令末尾加 # AI_AUTHORIZED_MODEL）才可用。两档之外的模型一律不准用。用户动态维护，守卫 extensions/macmini-model-guard.ts 每次调用实时读取；选模型跑 patch/macmini-models/pick.py（它只从默认名单里挑）。2026-12-06 起默认名单按用户指定更新（变更原因见本目录 README）。2026-12-23 全局默认模型改为 1214/max，macmini 默认名单同步加 1214。2026-12-24 授权名单加入 hy4.1-flash（见条目 note）。",
   "defaultModels": [
     {
       "model": "tokenplus/deepseek/deepseek-v4.1-flash-1214",
@@ -15,5 +15,12 @@
       "note": "2026-12-06 移入默认名单（macmini 的通用模型；2026-12-23 起排在 1214 之后）"
     }
   ],
-  "authorizedModels": []
+  "authorizedModels": [
+    {
+      "model": "tokenplus/hy4.1-flash",
+      "display": "Hy4.1 Flash（腾讯混元 / TokenPlus）",
+      "thinking": "high",
+      "note": "2026-12-24 加入授权名单：1214 档的便宜替身（成本约 1214 的 0.5-0.6 倍）；需当轮明确授权才可用，不进默认名单"
+    }
+  ]
 }
