@@ -10,11 +10,11 @@
 
 | 名称 | 项目（仓库） | 职称 Title | 主要职责 |
 |---|---|---|---|
-| **Kit** | assistant-agent | 总经理助理 | 通用助手：用户的第一助理、团队多面手，几乎任何事务都接得住（不分组、直属用户）。**2026-10-31 起接管原电脑管家（Alfred / DeviceStewardAgent）的职责**：本地电脑 / 远程服务器 / 云电脑的资源监控与管理建议（进程 / 内存 / 存储治理） |
+| **Kit** | assistant-agent | 总经理助理 | 通用助手：用户的第一助理、团队多面手，几乎任何事务都接得住（不分组、直属用户）。**2026-10-31 起接管原电脑管家（Alfred / DeviceStewardAgent）的职责**：本地电脑 / 远程服务器 / 云电脑的资源监控与管理建议（进程 / 内存 / 存储治理）。**2026-12-24 起收回求职接单线**（原 apply-agent / Hopkins，2026-12-23 曾并入 social-agent）：找岗筛岗（电鸭 / LinkedIn / Upwork / WWR + 免笔试院校教师岗）、投递材料工程（提案 / 简历 / 打招呼话术，模板库 + 单变量 A/B）、漏斗追踪与转化率归因、报价与薪资策略、渠道淘汰 |
 | **Victor** | trading-agent | 日内交易员 | 信号：港股 / 美股盘中盯盘 → 分析标的 + 计算仓位与止损 → 发出交易信号（信号模式，不下单，人工执行） |
 | **Mark** | quant-agent | 量化策略师 | 量化策略：设计可回测的交易策略代码 → 历史回测标定可信度（离线开发，不盯盘不下单）；2026-10-17 由 Markowitz 更名为 Mark（取自现代投资组合理论之父 Harry Markowitz 的常用名） |
 | **Atlas** | dev-agent | 全栈开发工程师 | 全栈：负责横跨前后端的完整开发（前端界面 / 后端服务 / 构建发布工程化），目前在手 pi-harness、ghostty、cmux、turn-diff、XPilot、herdr-core 等项目（详见下方映射表） |
-| **Gatsby** | social-agent | 社交智能体 | 用户的对外展示与机会漏斗：**社媒矩阵线**——运营群主本人的社媒账号矩阵（YouTube / 小红书 / 公众号 / 小绿书 / 视频号 / 微信群聊 / 各平台群聊 / 朋友圈 / X / GitHub / LinkedIn / 雪球 / 知乎 等 21 个阵地），内容理念、选题纪律、合规红线、排期与复盘；**求职接单线**（2026-12-23 由 apply-agent / Hopkins 并入）——找岗筛岗（电鸭 / LinkedIn / Upwork / WWR + 免笔试院校教师岗）、投递材料工程（提案 / 简历 / 打招呼话术，模板库 + 单变量 A/B）、漏斗追踪与转化率归因、报价与薪资策略、渠道淘汰；两条线共用一套展示方法论（证据密度、单变量 A/B、期望值口径、漏斗归因）。名字取自《了不起的盖茨比》的传奇派对主人 Jay Gatsby，不分组、直属用户（2026-10-14 由「社群运营官」升级为「社媒运营官」，2026-12-23 更名「社交智能体」；项目名 2026-10-15 由 CommunityManagerAgent 更名为 social-agent） |
+| **Gatsby** | social-agent | 社媒运营 | 用户的社媒矩阵运营：运营群主本人的社媒账号矩阵（YouTube / 小红书 / 公众号 / 小绿书 / 视频号 / 微信群聊 / 各平台群聊 / 朋友圈 / X / GitHub / LinkedIn / 雪球 / 知乎 等 21 个阵地），内容理念、选题纪律、合规红线、排期与复盘。名字取自《了不起的盖茨比》的传奇派对主人 Jay Gatsby，不分组、直属用户（2026-10-14 由「社群运营官」升级为「社媒运营官」，2026-12-23 一度改为「社交智能体」，**2026-12-24 改回「社媒运营」**；当日起求职接单线转回 Kit；项目名 2026-10-15 由 CommunityManagerAgent 更名为 social-agent） |
 
 ## Agent 项目的判定与命名标准（2026-11-09 用户立，同日两次修订定稿）
 
@@ -31,7 +31,7 @@
 
 ## 团队分组
 
-整个团队按涉及领域分为两个小组：**投资与交易小组**（Mark 量化策略研发与回测标定，Victor 日内盯盘发信号）、**基础设施小组**（Atlas 横跨前后端的完整项目及偏前端 / TUI / 客户端侧的工作，并负责其名下子项目的测试与回归防护网）。**Kit（总经理助理）不分组、不属于任何小组**——用户的第一助理、团队多面手，几乎任何事务都接得住。**Gatsby（社交智能体，2026-10-14 由「社群运营官」升级，2026-12-23 更名并并入 apply-agent）同样不分组、直属用户**——社媒矩阵（YouTube / 小红书 / 公众号 / 小绿书 / 视频号 / 微信社群 / 个人微信朋友圈 / X / LinkedIn / 雪球 / 知乎 等）与求职接单（投递、台账、谈判）两条线，理念方法由 Gatsby 出、执行由群主落地（微信内一切操作）。每个 agent 的名称同时写在其项目 README 里。
+整个团队按涉及领域分为两个小组：**投资与交易小组**（Mark 量化策略研发与回测标定，Victor 日内盯盘发信号）、**基础设施小组**（Atlas 横跨前后端的完整项目及偏前端 / TUI / 客户端侧的工作，并负责其名下子项目的测试与回归防护网）。**Kit（总经理助理）不分组、不属于任何小组**——用户的第一助理、团队多面手，几乎任何事务都接得住。**Gatsby（社媒运营，2026-10-14 由「社群运营官」升级，2026-12-23 一度更名「社交智能体」、2026-12-24 改回）同样不分组、直属用户**——只管社媒矩阵（YouTube / 小红书 / 公众号 / 小绿书 / 视频号 / 微信社群 / 个人微信朋友圈 / X / LinkedIn / 雪球 / 知乎 等）这条线，理念方法由 Gatsby 出、执行由群主落地（微信内一切操作）；求职接单已于 2026-12-24 转回 Kit。每个 agent 的名称同时写在其项目 README 里。
 
 **2026-12-10 变更**：数字产品销售小组整体解散——Scout / Wright / Mason / Buzz / Vendy / Echo 六个 agent 与法务 Justin 一并从注册表移除（见「已除名的 Agent」节）；同日晚些时候第二批再移除 Anvil（BackendEngineerAgent）与 Ada（NeuralCoreAgent）及名下子项目。
 
@@ -111,7 +111,7 @@
 
 > **Mark（quant-agent）名下的仓库构成（2026-11-23）**：Intraday / Swing / gridtrader 于**2026-11-08 并入** Mark 仓库成为三个目录（squash 成单个提交），又于**2026-11-23 按用户要求抽回为独立仓库**——两段历史都在三个仓库各自的提交记录里，不需要再去外部存档找。另有私有子项目 **NewsScoreStudy**、**hyperliquid-research-trial**、**market-data-backup**（独立 private 仓库；前两个只列名与链接、不介绍内容）。
 
-- **已合并 / 已退役的 Agent（2026-12-23 用户决定）**：**Hopkins**（apply-agent，投递转化率优化师）——用户裁定「apply 本质上也是一种 social：找工作和找合作本质一样，都是展示价值与能力」，并定「Hopkins 身份不用留，没有实际意义」。全部能力并入 **Gatsby**（social-agent，中文名「社交智能体」）：两个 skill（`apply-writing`、`teaching-jobs`）、五个脚本（`job_fetch` / `ledger` / `copy_check` / `posting_guard` / `job_brief`）、私有业务数据（`~/.dev/private/social-agent/docs/apply/`）与全部活跃待办（编号 `A<n>` = 原 `T<n>`）。项目本体退役、GitHub 仓库 `carboncmdr/apply-agent` 归档（README 加退役说明、Type 徽章改 Archived）、不再维护。
+- **已合并 / 已退役的 Agent（2026-12-24 用户改写）**：**Hopkins**（apply-agent，投递转化率优化师）——用户先于 2026-12-23 裁定「apply 本质上也是一种 social」，能力整体并入 **Gatsby**（social-agent，当时中文名「社交智能体」）；**2026-12-24 用户再改判：求职接单本属杂项活，不该单独占一个专家 agent，整套能力（两个 skill `apply-writing` / `teaching-jobs`、五个脚本 `job_fetch` / `ledger` / `copy_check` / `posting_guard` / `job_brief`、私有业务数据 `~/.dev/private/assistant-agent/docs/apply/`、活跃待办 `A<n>`）转由 **Kit**（assistant-agent）承接，Gatsby 只管社媒矩阵**。项目本体退役（2026-12-23）、GitHub 仓库 `carboncmdr/apply-agent` 归档（README 加退役说明、Type 徽章改 Archived）、不再维护。
 ：**Anvil**（BackendEngineerAgent，后端开发工程师）与 **Ada**（NeuralCoreAgent，AI 算法工程师）。用户原话：「这几个项目也从注册表中移除」。名下子项目 **CC-BRIDGE**、**AgentCortex**、**ToolCallingRules** 一并从映射表与名册解绑——不再属于任何 Agent，按「无主项目禁止入队」规则移出团队（GitHub 仓库保留为存档，不删）。职责无指定接替者；项目本体退役、不再作为活跃 Agent 维护。本地目录（`~/Developer/` 下同名目录）仍在盘上，按处理口径应删除，待用户确认后执行。
 - **已除名的 Agent（2026-12-10 用户决定，规模最大的一批）**：**Justin**（LegalAgent，法务Agent）与**数字产品销售小组全部六个 agent**——**Scout**（ProductStrategistAgent）、**Wright**（ProductProducerAgent）、**Mason**（SiteBuilderAgent）、**Buzz**（GrowthMarketerAgent）、**Vendy**（DigiVendAgent）、**Echo**（DataAnalystAgent）。用户原话：「这些项目全部从注册表中移除」。数字产品销售流水线随之整体解散，团队分组由三个小组变为两个；法务与合同收款职责暂无指定接替者，相关事务由用户本人把关。七个项目本体退役、不再作为活跃 Agent 维护，GitHub 仓库保留为存档；本地目录（`~/Developer/` 下同名目录）仍在盘上，按「除名 agent 的本地副本处理口径」应删除，待用户确认后执行。
 - **已注销 / 已退役的 Agent**：**Hermes**（NetOpsAgent，2026-10-26 用户决定）——原网络运维管理员，唯一子项目 XPilot 已移交 Atlas（dev-agent），项目本体退役、不再作为活跃 Agent 维护（GitHub 仓库 `carboncmdr/NetOpsAgent` 保留为存档；本地目录已于 2026-10-31 按用户要求删除）。
