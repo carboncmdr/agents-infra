@@ -79,3 +79,5 @@ sudo chflags -R noschg ~/.agents         # 解锁（每次授权写入都要 sud
 
 代价：每次授权写入都要 `sudo`，`guard.py unlock` 不再够用。日常不建议——除非确认不再需要
 cmux / Ghostty / pi 往里写。
+
+> **退役（2026-12-26 用户定）：`~/.agents/` 已彻底解锁，不再上锁、不再有写入白名单。** 本目录的脚本与快照保留作回滚手段；`AGENTS.md` 对应规则已删除，沿革见 `docs/rules-history.md`。重装：`install.sh` + `policy.json` 的 `immutable` 改回 `true`。

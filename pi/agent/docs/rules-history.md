@@ -140,3 +140,10 @@ fork 项目最常见的两类法律事故：
 - **`vsce-install` skill 已删（2026-11-09）**：VSCode 退役后不再需要装扩展的 skill；原「存量扩展照常维护」条目随之改为归档（见上）。
 - **「CC 钩子已硬拦截」「两端同步」只是历史记录（2026-11-11 定）**：新写文档不再出现这类表述，也不要照着做；保留这条沿革即可。
 - **duty / session-link 停用（2026-11-12）**：细节见本文件「跨机协作」节；`docs/operations/machine.md` 里的叙述已删，避免规则正文背历史。
+
+## 2026-12-26 `~/.agents/` 守护退役
+
+- **用户决定彻底解锁 `~/.agents/`，不再上锁**。起因：团队基础设施迁移到 Orca（ADE），Orca 的 skill 安装器要把自带 skill 写到共享的 `~/.agents/skills/` 再链进各 agent——`uchg` 锁使安装全部判为 `unwritable` 而跳过。
+- 已做：`state/agents-guard/policy.json` → `"immutable": false`；`chflags -R nouchg ~/.agents`；LaunchAgent `com.carboncmdr.agents-dir-guard` bootout 且 plist 移入 `patch/_retired/agents-dir-guard.plist.disabled`；pi 扩展 `extensions/agents-dir-guard.ts` → `agents-dir-guard.ts.disabled`；`AGENTS.md` 对应节删除，`docs/operations/safety.md` 该节加退役说明。
+- 保留：`patch/agents-dir-guard/` 的脚本与快照仍在本机，需要时可 `install.sh` 重新装回、把 `immutable` 改回 `true`。
+- 注意：`~/.agents/` 从此是**普通可写目录**，其下内容不再受内核级保护；原先「只允许 cmux / ghostty / pi / orca 写入」的约束作废。

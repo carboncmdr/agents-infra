@@ -42,7 +42,12 @@
 - **确需停 / 重开时的授权流程**：先说明理由与影响（会断本机全部代理流量、包括用户自己的）→ 取得**当次**明确授权（建议 `AskUserQuestion`）→ 命令加标记 `# AI_AUTHORIZED_XPILOT_STOP` 再执行。授权不跨次复用，**未获授权不得擅自加标记**。
 - **工具强制**：pi 端 `~/.pi/agent/extensions/xpilot-guard.ts`——命中禁止动作时**暂停执行**（block）并**用 `ctx.ui.notify` 直接向用户汇报**（说明「AI 想自主关闭 xpilot、已被拦下」+ 被拦命令摘要 + 如何授权），bash 与 `background_run` 两条路径都盖。局限（诚实）：`kill -9 <pid>` 这种**不出现 xpilot 字样**的精确 PID 杀法拦不住；本守卫只提高绕过成本、不是银弹。
 
-### `~/.agents/` 目录守护：只允许授权写入者（2026-12-15 用户立，内核级拦截）
+### `~/.agents/` 目录守护：只允许授权写入者（2026-12-15 立，2026-12-26 已退役）
+
+> **退役（2026-12-26 用户定）：`~/.agents/` 彻底解锁、不再上锁，不再有写入白名单。**
+> 已做的：`policy.json` 改 `"immutable": false`、`chflags -R nouchg ~/.agents`、LaunchAgent `com.carboncmdr.agents-dir-guard` 已 bootout 且 plist 移入 `patch/_retired/`、pi 扩展 `agents-dir-guard.ts` → `.disabled`。
+> 为什么：团队迁移到 Orca 后，Orca 的 skill 安装器要往 `~/.agents/skills/` 写（共享 skill 目录），锁住会让它装不上。
+> 下面内容只作历史记录。
 
 `~/.agents/` 是**第三方 agent / 技能安装器**的落点（Tabbit 曾在这里装 skill），**只允许授权写入者（cmux / ghostty / orca / pi）往里写**，其它程序 / App / 后台进程一律不许写，含所有层级子目录。
 
