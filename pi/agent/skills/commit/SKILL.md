@@ -98,7 +98,7 @@ commit message、PR title / body、Issue 文本都是**公开文本**——commi
      - **未发现 cache** → 继续后续流程（第 4 步取暂存区清单）；
      - **发现 cache 文件/目录** → **自动在 `.gitignore` 追加对应忽略规则**（例外④允许：仅新增忽略本次检测到的 cache 路径，不改 `.gitignore` 其它部分），**然后立即终止本次 `/commit`，不执行 `git commit`、不执行 `git push`**，向用户汇报：发现的 cache 文件/目录清单 + 已写入 `.gitignore` 的忽略规则 + 提示用户自行从暂存区移除 cache（`git restore --staged <cache路径>` 或 `git rm --cached -r <cache目录>`）后重新 `/commit`。**本次 `/commit` 就此终止、不续跑**（不「等用户确认后从第 1 步继续」）；用户须**重新输入 `/commit`** 走完整流程。
 
-4. 运行 `git -C <目标工作区> status` / `git -C <目标工作区> diff --cached --name-only`，获取本次暂存区已有的文件清单（按类别分组：新增、修改、删除）。
+4. 运行 `git -C <目标工作区> status` / `git -C <目标工作区> diff --cached --name-only`，获取本次暂存区已有的文件清单（按类别分组：新增、修改、删除）。**审阅入口（2026-12-26 迁移 Orca）**：要逐行看改动时，优先让用户在 Orca 的 diff viewer 里看（worktree → Diff，行内 `+` / `c` 写批注 → Send to agent 一次性发回）；但**取暂存区内容、生成 commit message、做敏感/cache 检测仍以 `git diff --cached` 为准**（Orca 的 diff 是相对 start-from ref、不分暂存/未暂存）。
 5. 获取当前分支名与远程仓库地址（`git -C <目标工作区> remote -v`）。
 6. 根据 `git -C <目标工作区> diff --cached --stat` / `git -C <目标工作区> diff --cached` 生成简洁英文提交信息（1-2 句话，说明本次改动的性质）。**生成后先过「公开文本敏感自检」**（见上节）——commit message 会公开（进 git log / commits 页 / 合并后沉淀进 main 历史），命中敏感内容则改写 message。
 7. 运行 `git -C <目标工作区> commit -m "<生成的提交信息>"` 提交暂存区内容。**本步与第 8 步 push 用 `&&` 串联成一条命令执行**（不拆开、不中途停下确认，分类器拦单条也不退缩——详见「核心定位」段「两步用 && 串联一条命令跑完」；main 直推与功能分支推送场景均如此串联；命令末尾带 `# AI_AUTHORIZED_COMMIT` 授权标记，见「核心定位」段说明）。
