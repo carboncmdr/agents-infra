@@ -6,7 +6,7 @@
    （GUI App / 后台安装器 / 脚本）往里 create / write / unlink / rename 一律 EPERM，
    不需要 root、也不依赖进程名。
 2. 授权：`unlock` 临时摘除标志并写 token（带 TTL 与调用者身份）。只有 policy.json
-   `authorized` 里登记的身份才能解锁；pi 侧扩展会在自己写入前自动解锁，cmux / Ghostty
+   `authorized` 里登记的身份才能解锁；pi 侧扩展会在自己写入前自动解锁，cmux / Ghostty / Orca
    里的用户命令手动执行 unlock。到期由守护进程自动 re-lock。
 3. 巡检：LaunchAgent 每 60 秒跑 `check`——token 过期就 re-lock；token 不存在但标志被人
    摘掉了（说明有进程主动绕过）→ 立即 re-lock + 记审计 + 弹通知；每次 lock 记一次树快照，
@@ -46,7 +46,7 @@ SNAPSHOT_DIR = STATE_DIR / "snapshots"
 
 DEFAULT_POLICY = {
     "target": "~/.agents",
-    "authorized": ["cmux", "ghostty", "pi"],
+    "authorized": ["cmux", "ghostty", "orca", "pi"],
     "ttl_default": 600,
     "ttl_max": 3600,
     "snapshots_keep": 5,
@@ -285,6 +285,8 @@ def caller_identities(explicit: str | None) -> list[str]:
         ids.append("cmux")
     if env.get("TERM_PROGRAM", "").lower() == "ghostty":
         ids.append("ghostty")
+    if env.get("ORCA_PANE_KEY") or env.get("TERM_PROGRAM", "").lower() == "orca":
+        ids.append("orca")
     if env.get("AGENTS_GUARD_DAEMON") == "1":
         ids.append("system")
     return ids

@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "0.86.0",
+  "lastChangelogVersion": "1.12.0",
   "theme": "dark",
   "defaultProvider": "tokenplus",
   "defaultModel": "deepseek/deepseek-v4.1-flash-1017",
@@ -20,5 +20,9 @@
   },
   "extensions": [
     "-builtin:mcp"
-  ]
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-provider-volcengine-agent-plan\",\"scope\":\"user\"}": "0.4.2",
+    "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1"
+  }
 }
