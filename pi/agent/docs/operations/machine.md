@@ -43,3 +43,21 @@ ssh mac-mini 'tmux kill-session -t pi-<名字>'
 - **quant-agent 及其全部子项目在本机**：`~/Developer/` 下的目录即权威源，日常任务在本机会话做；macmini 上的同名目录只是普通 clone。
 
 ⚠️ **`~/.pi/agent` 仍是双向同步**：本机与 macmini 共用同一份全局能力层（规则 / 技能 / 扩展 / 脚本），改动会同步到对端；项目代码各自 clone、走 GitHub（push → PR → CI → merge）。同一仓库同一时间只在一台机器上做 git 写操作；提交 / 发版统一在本机做，非本机时同样走分支 + PR + CI。
+
+### 跨机：`macmini_run` 与 Orca SSH host 的分工（2026-12-26 加，迁移 Orca 第 5 阶段）
+
+迁移到 Orca 后，跨机有两条路，**默认仍走第一条**：
+
+| 场景 | 用哪个 | 为什么 |
+| --- | --- | --- |
+| 把一次重活（编译 / 测试 / 转码 / 大扫描）丢到 macmini 跑完取结果 | **`macmini_run`（pi 扩展）** | 一次性命令的低开销路径；「要不要分流」的判断（本机内存压力、夜间 01:00–08:00 禁时段）只在 pi 扩展里，Orca 不管这些 |
+| 让整个 agent / worktree 长期跑在 macmini 上（remote worktree、federated worker） | **Orca SSH host**（`--host ssh:…`，首次使用 Orca 自己在远端装 runtime） | Orca 原生支持远端 worktree 与 worker，能在手机上看进度 |
+
+**Orca SSH host 的前置条件（2026-12-26 实测现状）**：
+
+- 本机 Orca 里已登记 `mac-mini` / `mac-mini-lan` 两个 SSH 目标（`orca host list`，当前 `connected: false`，用时才连）。
+- macmini 侧：`pi` 装在 `/Users/mac/.local/node/bin/pi`，但版本是 **0.0.13**——比 Orca 要求 pi structured chat 的 ≥1.0.4 更旧，**要先把远端 pi 升到 1.x** 才能在那边跑 Orca 的 pi 会话（终端型不受此限）。
+- 项目 clone 已在 `~/Developer` 下（assistant-agent、agents-infra 等）；`~/.pi/agent` 也在，但按两机一致口径同步（`patch/macmini-mirror/push.py`）。
+- 私有内容本体（`~/.dev/private`）在 macmini 上没有常驻同步（2026-12-23 起 macmini 改为临时算力）——要在那里长跑 agent 需先把它推过去或接受缺私有内容。
+
+**暂不做的事**：macmini 上装 Orca runtime + 升 pi 属于重活（要与远端交互、装 Electron runtime），本机内存压力高时不做；等需要在 macmini 长跑 agent 时再一次性完成。
