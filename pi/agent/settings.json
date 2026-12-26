@@ -17,5 +17,8 @@
     "provider": {
       "timeoutMs": 1200000
     }
-  }
+  },
+  "extensions": [
+    "-builtin:mcp"
+  ]
 }
