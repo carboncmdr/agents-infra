@@ -256,17 +256,6 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 
 > 完整细则：`~/.pi/agent/docs/operations/safety.md`（「禁止 Agent 自行关闭 xpilot（必须用户授权；已硬拦截并向用户汇报）」节）。
 
-### `~/.agents/` 目录守护：只允许授权写入者（2026-12-15 用户立，内核级拦截）
-
-`~/.agents/` 只允许**授权写入者（cmux / ghostty / pi）**写入，其它程序 / App / 进程一律不许写，含所有层级子目录。
-
-- **预防**：全树置 macOS 不可变标志 `uchg`——任何进程往里写都 `EPERM`，不看进程名、不需 root。
-- **2026-12-23：该目录的 Syncthing 同步已撤（macmini 改为临时化，不再常驻同步），保护已恢复**（两台机器 `policy.json` `immutable: true`）；若今后要让它跨机双向同步，不能再走常驻同步（需中继搬运或先确认降级）。
-- **授权**：`guard.py unlock --ttl <秒>` 临时开窗口（只有 `state/agents-guard/policy.json` 里 `authorized` 登记的身份能解锁，其它进程直接被拒）；pi 自己写入时由扩展自动开 60 秒窗口。
-- **巡检**：LaunchAgent 每 60 秒检查，token 到期自动上锁；**无 token 却有人摘了标志** → 重新上锁 + 通知 + 审计；每次上锁记快照，可 `restore` 回滚。
-
-> 完整细则：`~/.pi/agent/docs/operations/safety.md`（「`~/.agents/` 目录守护：只允许授权写入者」节）；实现：`~/.pi/agent/patch/agents-dir-guard/`；pi 端扩展：`~/.pi/agent/extensions/agents-dir-guard.ts`。
-
 ### 只读项目：`hyperliquid-research-trial`、`NewsScoreStudy`（2026-12-18 用户立，内核级拦截）
 
 这两个项目**不允许任何 agent 或程序改动**下面的文件；唯一例外是「经用户授权并加入白名单」的文件。
