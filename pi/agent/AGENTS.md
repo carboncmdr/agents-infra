@@ -217,14 +217,15 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 
 > 完整细则：`~/.pi/agent/docs/operations/workspace.md`（「运行版本与开发版本隔离（禁止 npm link / 本地直跑开发源码）」节）。
 
-### 工作环境：cmux 优先，VSCode 退役（2026-11-09 用户立，工具强制）
+### 工作环境：Orca 优先，VSCode / cmux / Ghostty 退役（2026-12-26 改写）
 
-团队日常环境是 **cmux**（自建终端 / 面板，`~/Developer/cmux`）；VSCode 已退役，**不要让用户去开 VSCode 窗口**。
+团队日常环境是 **Orca**（ADE，`/Applications/Orca.app`）；VSCode（2026-11-09 退役）、cmux（自建终端）、Ghostty（终端）均已退役，**不要再让用户去开它们的窗口**。
 
-- **一律先想 cmux**：需要看渲染效果（Markdown / 图片 / diff）、跑命令、开面板、看输出，都先在 **cmux** 里完成。cmux 缺的能力，优先推动在 cmux 里实现（提需求、自己写补丁——cmux 是 Atlas 名下的子项目），而不是退回去用 VSCode。
-- **禁止主动启动或驱动 VSCode**：不执行 `code .` / `code <文件>` / `code --install-extension` / `code --folder-uri` / `codef`（全屏打开 VSCode 的 CLI），不用 `open` 开 VSCode 窗口。要用户「自己看一眼」时，给的是 **cmux 里的操作路径**；说「你在 VSCode 里确认一下」属违规。
+- **一律先想 Orca**：跑命令、看 diff、看渲染效果（Markdown / 图片 / PDF）、开浏览器预览、看 agent 状态，都先在 **Orca** 里完成（`orca` CLI 可脚本控制：worktree / terminal / browser / skills / automations）。
+- **禁止主动启动或驱动 VSCode / cmux / Ghostty**：不执行 `code` / `codef` / `open -a` 打开这些应用；要用户「自己看一眼」时给的是 **Orca 里的操作路径**。
+- Ghostty 的配置镜像与 `ghostty-watch` 巡检已从基础设施移除；`cmux` 同理（`agents-infra/apps/` 的配置镜像下线）。
 
-> 完整细则：`~/.pi/agent/docs/operations/tools.md`（「工作环境：cmux 优先，VSCode 退役（2026-11-09 用户立，工具强制）」节）。
+> 完整细则：`~/.pi/agent/docs/operations/tools.md`（「工作环境：Orca 优先」节）。工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。
 
 ### 本机屏幕焦点禁止抢夺（未经授权禁止；取得当次授权可执行；钩子已硬拦截）
 
