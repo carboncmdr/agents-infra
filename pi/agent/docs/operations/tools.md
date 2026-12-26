@@ -22,15 +22,15 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 - **随时可手工复核**：`node ~/.pi/agent/patch/ts-syntax-check/check.mjs [目录…]`（无参数时查全局扩展目录 + 当前项目 `.pi/extensions`）。**成批同步 / 复制扩展代码之后（例如对齐 agents-infra 开源镜像）必跑一次**——手工复制不过守卫，只有事后核对能兜住。
 - **逃生门**：建 `~/.pi/agent/state/ts-syntax-guard-off` 可临时停用守卫，仅用于「解析器本身误报」这种极端情况；正常改代码永远不需要——解析器错了就该改代码，因为 pi 用的就是同一个解析器。
 
-### 工作环境：cmux 优先，VSCode 退役（2026-11-09 用户立，工具强制）
+### 工作环境：Orca 优先，VSCode / cmux / Ghostty 退役（2026-12-26 改写）
 
-团队日常环境是 **cmux**（自建终端 / 面板，`~/Developer/cmux`）；VSCode 已退役，**不要让用户去开 VSCode 窗口**。
+团队日常环境是 **Orca**（ADE，`/Applications/Orca.app`）；VSCode（2026-11-09 退役）、cmux（自建终端）、Ghostty（终端）均已退役，**不要再让用户去开它们的窗口**。
 
-- **一律先想 cmux**：需要看渲染效果（Markdown / 图片 / diff）、跑命令、开面板、看输出，都先在 **cmux** 里完成。cmux 缺的能力，优先推动在 cmux 里实现（提需求、自己写补丁——cmux 是 Atlas 名下的子项目），而不是退回去用 VSCode。
-- **禁止主动启动或驱动 VSCode**：不执行 `code .` / `code <文件>` / `code --install-extension` / `code --folder-uri` / `codef`（全屏打开 VSCode 的 CLI），不用 `open` 开 VSCode 窗口。要用户「自己看一眼」时，给的是 **cmux 里的操作路径**；说「你在 VSCode 里确认一下」属违规。
-- **验证渲染效果以 cmux 为准**：某个 README / Markdown / 图片显示是否正常，验的是 **cmux 里**的效果——那才是用户真实会看到的界面。
-- **VSCode 扩展已停止维护（2026-12-09 用户决定）**：`ghostty-launcher`、`mp4-player` 转入归档，不再修 bug / 发版；需要旧版本从 GitHub Release 取。
-- **工具强制**：`~/.pi/agent/extensions/vscode-retire-guard.ts` 拦两类——① **启动 / 驱动 VSCode**：`code`（VSCode CLI）/ `open -a "Visual Studio Code"` / `open vscode://` / 直接跑 VSCode 可执行文件，逃生门 `# AI_AUTHORIZED_VSCODE`；② **杀 VSCode 进程**：`pkill` / `killall` 目标含 `Visual Studio Code` / `Code Helper`，逃生门 `# AI_AUTHORIZED_KILL_VSC`。两个标记均仅限用户当轮明确授权。`codef`（全屏打开 VSCode 的 CLI）仍归 `focus-guard.ts` 管（主要问题是抢焦点）。
+- **一律先想 Orca**：跑命令、看 diff、看渲染效果（Markdown / 图片 / PDF）、开浏览器预览、看 agent 状态，都先在 **Orca** 里完成（`orca` CLI 可脚本控制：worktree / terminal / browser / skills / automations）。
+- **禁止主动启动或驱动 VSCode / cmux / Ghostty**：不执行 `code` / `codef` / `open -a` 打开这些应用；要用户「自己看一眼」时给的是 **Orca 里的操作路径**。
+- Ghostty 的配置镜像与 `ghostty-watch` 巡检已从基础设施移除；`cmux` 同理（`agents-infra/apps/` 的配置镜像下线）。
+
+> 完整细则：`~/.pi/agent/docs/operations/tools.md`（「工作环境：Orca 优先」节）。工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。
 
 ### 定时任务：launchd 管机械巡检，Orca automations 管要 agent 判断的（2026-12-26 加，迁移 Orca 第 5 阶段）
 
