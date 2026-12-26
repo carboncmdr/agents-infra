@@ -44,14 +44,14 @@
 
 ### `~/.agents/` 目录守护：只允许授权写入者（2026-12-15 用户立，内核级拦截）
 
-`~/.agents/` 是**第三方 agent / 技能安装器**的落点（Tabbit 曾在这里装 skill），**只允许授权写入者（cmux / ghostty / pi）往里写**，其它程序 / App / 后台进程一律不许写，含所有层级子目录。
+`~/.agents/` 是**第三方 agent / 技能安装器**的落点（Tabbit 曾在这里装 skill），**只允许授权写入者（cmux / ghostty / orca / pi）往里写**，其它程序 / App / 后台进程一律不许写，含所有层级子目录。
 
 - **预防层（内核级）**：`~/.agents` 全树置 macOS 不可变标志 `uchg`，任何进程往里 create / write / unlink / rename 一律 `EPERM` —— 不看进程名、不依赖环境变量，也不需要 root。
-- **授权层**：`unlock` 临时摘标志并写带 TTL 的 token；只有 `~/.pi/agent/state/agents-guard/policy.json` 里 `authorized` 登记的身份（现为 `cmux` / `ghostty` / `pi`）才能解锁，其它进程调 `unlock` 直接拒绝（退出码 3）。**pi 是授权写入者**，`extensions/agents-dir-guard.ts` 会在自己写入前自动开 60 秒窗口，不需要手动 unlock。
+- **授权层**：`unlock` 临时摘标志并写带 TTL 的 token；只有 `~/.pi/agent/state/agents-guard/policy.json` 里 `authorized` 登记的身份（现为 `cmux` / `ghostty` / `orca` / `pi`）才能解锁，其它进程调 `unlock` 直接拒绝（退出码 3）。**pi 是授权写入者**，`extensions/agents-dir-guard.ts` 会在自己写入前自动开 60 秒窗口，不需要手动 unlock。**orca**（Stably Orca）靠 `TERM_PROGRAM=orca` 或 `ORCA_PANE_KEY` 识别。
 - **巡检层**：LaunchAgent `com.carboncmdr.agents-dir-guard` 每 60 秒跑一次 `check`——token 到期自动上锁；**无 token 却有人摘了标志**（绕过 guard.py）→ 立即重新上锁 + 弹系统通知 + 记审计。
 - **可回滚**：每次上锁记一次全树快照（保留 5 份），`restore` 可回滚到任一快照。
 
-日常操作（在 cmux / Ghostty / pi 里执行）：
+日常操作（在 cmux / Ghostty / Orca / pi 里执行）：
 
 ```bash
 G=$HOME/.pi/agent/patch/agents-dir-guard/guard.py
@@ -61,7 +61,7 @@ python3 "$G" lock                            # 立刻收回
 python3 "$G" restore --list                  # 快照列表（回滚 --from <名字>）
 ```
 
-局限（诚实）：身份靠环境变量识别，**由 cmux / Ghostty 敲出的命令、以及 pi 自己执行的命令都会被当作「你本人在操作」**——这是有意设计；真正的防护目标是**没人敲命令就自己往里写的过程**（GUI App 自带安装器、后台服务、被拉起的脚本）。要连「同用户蓄意 `chflags nouchg`」也堵死，需升级成 root 级 `schg`（每次写入要 sudo），见 README。
+局限（诚实）：身份靠环境变量识别，**由 cmux / Ghostty / Orca 敲出的命令、以及 pi 自己执行的命令都会被当作「你本人在操作」**——这是有意设计；真正的防护目标是**没人敲命令就自己往里写的过程**（GUI App 自带安装器、后台服务、被拉起的脚本）。要连「同用户蓄意 `chflags nouchg`」也堵死，需升级成 root 级 `schg`（每次写入要 sudo），见 README。
 
 **2026-12-23：`~/.agents` 的跨机同步已撤（macmini 改为临时算力，不再常驻同步），保护已恢复**——两台机器 `policy.json` 都回到 `"immutable": true`、全树 `uchg` 已重新上。若今后要让它与 macmini 保持同步，不能再走常驻双向（后台服务写不进不可变目录），要么单向推、要么用授权中继脚本搬运。
 

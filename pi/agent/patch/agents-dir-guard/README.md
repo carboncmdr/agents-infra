@@ -1,7 +1,7 @@
 # agents-dir-guard —— 守护 `~/.agents/`
 
 `~/.agents/` 是**第三方 agent / 技能安装器**的落点（Tabbit 曾在这里装过 skill）。本守护的
-目的：**只让授权写入者（cmux / ghostty / pi）往里写，其它程序 / App / 进程一律被内核拒绝**，
+目的：**只让授权写入者（cmux / ghostty / orca / pi）往里写，其它程序 / App / 进程一律被内核拒绝**，
 并且每次改动都留审计与快照，可回滚。
 
 ## 机制（三层）
@@ -19,7 +19,7 @@
 `state/agents-guard/policy.json`：
 
 ```json
-{ "target": "~/.agents", "authorized": ["cmux", "ghostty", "pi"], "ttl_default": 600, "ttl_max": 3600 }
+{ "target": "~/.agents", "authorized": ["cmux", "ghostty", "orca", "pi"], "ttl_default": 600, "ttl_max": 3600 }
 ```
 
 身份靠环境变量识别（`guard.py` 内 `caller_identities`）：
@@ -27,6 +27,7 @@
 - `pi` —— `PI_SESSION_ID` / `PI_CODING_AGENT=true`
 - `cmux` —— `CMUX_BUNDLE_ID` / `CMUX_PANEL_ID`（注意：cmux 基于 libghostty，会同时带 `TERM_PROGRAM=ghostty`，所以先判 CMUX_*）
 - `ghostty` —— `TERM_PROGRAM=ghostty`
+- `orca` —— `ORCA_PANE_KEY` 存在或 `TERM_PROGRAM=orca`（Stably Orca 的终端面板会注入 `TERM_PROGRAM=Orca` 与 `ORCA_*` 变量）
 - `system` —— 仅 LaunchAgent（`AGENTS_GUARD_DAEMON=1`）
 
 **诚实声明局限**：身份来自环境变量，不是内核级进程认证。任何由 cmux / Ghostty 里敲出来的
