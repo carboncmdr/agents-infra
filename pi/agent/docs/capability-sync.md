@@ -131,4 +131,5 @@ Orca **没有独立设置文件**：用户设置是 `~/Library/Application Suppo
   - `check`：比对库里与镜像是否一致（退出码 0 一致 / 1 有差异）
   - `apply <path>`：写回 Orca 库（**先退出 Orca**；写前自动留 `.db.bak-<时间戳>`）
 - **不进镜像的东西**：`orca-e2ee-keypair.json`、`orca-devices.json`、`orca-relay-revoke-outbox.json`、`codex-pane-accounts.json` 等凭证 / 设备状态一律不备份（agents-infra 是公开仓库）。
+- **导出文件带 Orca 版本**（2026-12-26 用户要求）：格式为 `{ "_meta": { "orcaVersion": "1.4.322", "exportedAt": "…" }, "settings": {…} }`——`orcaVersion` 取自 `/Applications/Orca.app/Contents/Info.plist`（回退 `orca --version`）；`check` 只比 `settings` 部分并打印两边版本；`apply` 若版本与当前安装不一致会先 WARN（跨版本恢复可能被 Orca 忽略未知键）。
 - **与 apps/ 现有机制的关系**：`apps/mappings.conf` 是「仓库镜像 ↔ 系统文件」的纯文件对拷，Orca 的设置是 SQLite 里的一个 JSON 字段，套不进去——所以它走 `sync.py export/check` 这条路，不作为 mappings 条目；导出目录里要写 README 说明这一点。
