@@ -195,6 +195,8 @@ def dispatch(agent: str, info: dict, state: dict) -> None:
     )
     import hashlib
 
+    if (STATE_DIR / "periodic-check-no-dispatch").exists():
+        return  # 派发已停用（2026-12-26 迁移 Orca：由 Orca automation「全队仓库巡检」接管）
     sig_hash = hashlib.sha256(sig.encode()).hexdigest()[:16]
     sent = state.setdefault("notified", {})
     last = sent.get(agent)
