@@ -31,3 +31,19 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 - **验证渲染效果以 cmux 为准**：某个 README / Markdown / 图片显示是否正常，验的是 **cmux 里**的效果——那才是用户真实会看到的界面。
 - **VSCode 扩展已停止维护（2026-12-09 用户决定）**：`ghostty-launcher`、`mp4-player` 转入归档，不再修 bug / 发版；需要旧版本从 GitHub Release 取。
 - **工具强制**：`~/.pi/agent/extensions/vscode-retire-guard.ts` 拦两类——① **启动 / 驱动 VSCode**：`code`（VSCode CLI）/ `open -a "Visual Studio Code"` / `open vscode://` / 直接跑 VSCode 可执行文件，逃生门 `# AI_AUTHORIZED_VSCODE`；② **杀 VSCode 进程**：`pkill` / `killall` 目标含 `Visual Studio Code` / `Code Helper`，逃生门 `# AI_AUTHORIZED_KILL_VSC`。两个标记均仅限用户当轮明确授权。`codef`（全屏打开 VSCode 的 CLI）仍归 `focus-guard.ts` 管（主要问题是抢焦点）。
+
+### 定时任务：launchd 管机械巡检，Orca automations 管要 agent 判断的（2026-12-26 加，迁移 Orca 第 5 阶段）
+
+| 任务 | 类型 | 现在谁跑 |
+| --- | --- | --- |
+| `com.carboncmdr.write-permission-guard` | 内核级 uchg 巡检（只读项目） | launchd（保留） |
+| `com.xhq.macmini-watch`（60s） | macmini 在线/负载 | launchd（保留） |
+| `com.xhq.mirror-check` / `mirror-verify` | agents-infra 镜像一致性 / 日校 | launchd（保留） |
+| `com.xhq.ghostty-watch` / `pi-watch` | 终端配置 / pi 进程监听 | launchd（保留；cmux→Orca 后 ghostty-watch 可再评估退役） |
+| `com.xhq.kit-gdsdxy-watch` | 求职线岗位监听 | launchd（保留） |
+| `com.xhq.pi-periodic-check`（每小时） | 会话保留 90 天 + 全队仓库巡检 + **起一次性 pi 会话自动处理** | 过渡期：launchd 仍在跑；派发部分由下面的 Orca automation 接管后停掉 |
+| **Orca automation「全队仓库巡检」**（每小时） | 带 `--precheck` | **Orca**：precheck `patch/periodic-check/precheck.sh` 只在「有仓库主工作区不干净」时 exit 0，Orca 才起 pi 会话处理；干净则 `skipped_precheck`，不烧 token |
+
+- **分界**：不需要判断的（uchg 巡检、镜像校验、进程监听、端口探测）留 launchd——它们就是几毫秒的 shell/Python，起一个 agent 反而贵。**需要「看情况决定怎么做」的**才用 `orca automations`（cron/RRULE + precheck + session + 跑完汇报到 chat）。
+- **precheck 语义**：exit 0 才跑 agent，非 0/超时都跳过，跳过记在 `orca automations runs`；`orca automations run <id>` 手动跑会**绕过** precheck（用来测）。
+- 手动跑一次：`orca automations run 8244e74b-41f2-4408-b9ed-0af41e58e4e3 --json`；看历史：`orca automations runs --id <id> --json`。
