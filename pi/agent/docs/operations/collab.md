@@ -70,3 +70,14 @@
 - **角色与项目边界规则不变**：权限校验（`checkSessionDir` / `checkCallPermission`）仍在发消息之前执行；Orca 通道只是换了投递方式。
 - **2026-12-26 实测已接通**：`ask` 走 Orca（`--type question` → 对方被 Orca 提示唤醒 → `orca orchestration reply --id <msg>` → 回复以 `Re: <原 subject>` 回到我方收件箱，`orca orchestration check` 轮询匹配）；`agent_wake` 的 Orca 版用 `orca agent launch --agent pi --surface terminal --worktree path:<dir>`（实测返回 `term_…` 句柄，可直接当邮箱地址）。
 - **未做（后续）**：`orca orchestration` 的 Run/Task/Dispatch 记账取代 `TODO.md` 在途状态；`check` 会消费收件箱，并发 ask 会互相抢消息（后续需要按 reqId 缓存/转投）。
+
+### 提醒与通知的分工（2026-12-26 加，迁移 Orca 第 4 阶段）
+
+| 谁提醒 | 什么时候 | 载体 |
+| --- | --- | --- |
+| **Orca** | agent 跑完 / 等你输入（Needs You）/ 出错 | 应用内提示音 + dock 徽标 + 通知栏 + 手机推送（`Settings → Notifications`，可分工作区静音） |
+| **pi（本会话）** | 还有后台活动、别关会话 | `agent-wait-banner` 的 footer 状态行（`background tasks still running, please wait!`） |
+
+- 不重复造提醒：**跨会话/完成后提醒优先信 Orca 的**（它能推到手机），pi 侧只保留「本会话还有后台活动」这一条状态行。
+- 手机推送需要先装 Orca Mobile 并与本机配对（配对链接等同密码，只走 Tailscale / 私有网络）；没配对时手机端不会收到。
+- Orca 的 Chat UI（structured chat）下 pi 的 TUI 状态行可能不显示（RPC 模式下部分 UI 方法是 no-op）——这类会话靠 Orca 自己的状态灯（working / needs you / done）判断进度。
