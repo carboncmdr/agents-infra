@@ -43,7 +43,7 @@ import { execFileSync, execSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { isToolCallEventType, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Box, Spacer, Text } from "pi-tui";
+import { Box, Spacer, Text } from "@earendil-works/pi-tui";
 
 const AUTH_MARK = "AI_AUTHORIZED_COMMIT";
 // 与 git-commit-guard.ts 同源的 commit 匹配（含 git -C <path> commit 形态）。
