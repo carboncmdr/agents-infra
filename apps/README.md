@@ -1,5 +1,7 @@
 <div align="center">
 
+> **2026-12-26**: the ghostty and cmux mirrors were removed after the team moved to Orca. Only `orca/` remains (settings export/check via `~/.pi/agent/patch/orca-config/sync.py`).
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE.md)
 [![Type](https://img.shields.io/badge/Type-App%20Configs-4B8BBE.svg)](#)
 
