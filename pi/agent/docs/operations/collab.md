@@ -79,5 +79,5 @@
 | **pi（本会话）** | 还有后台活动、别关会话 | `agent-wait-banner` 的 footer 状态行（`background tasks still running, please wait!`） |
 
 - 不重复造提醒：**跨会话/完成后提醒优先信 Orca 的**（它能推到手机），pi 侧只保留「本会话还有后台活动」这一条状态行。
-- 手机推送需要先装 Orca Mobile 并与本机配对（配对链接等同密码，只走 Tailscale / 私有网络）；没配对时手机端不会收到。
+- 手机推送：**2026-12-26 用户已完成 Orca Mobile 配对（走 Orca Relay，可用）**——手机能收到 agent 完成/等待提醒并回话；配对口令等同密码，换机或丢机就在 `Settings → Mobile` revoke。
 - Orca 的 Chat UI（structured chat）下 pi 的 TUI 状态行可能不显示（RPC 模式下部分 UI 方法是 no-op）——这类会话靠 Orca 自己的状态灯（working / needs you / done）判断进度。
