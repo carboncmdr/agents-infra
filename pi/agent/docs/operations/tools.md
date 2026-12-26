@@ -22,12 +22,12 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 - **随时可手工复核**：`node ~/.pi/agent/patch/ts-syntax-check/check.mjs [目录…]`（无参数时查全局扩展目录 + 当前项目 `.pi/extensions`）。**成批同步 / 复制扩展代码之后（例如对齐 agents-infra 开源镜像）必跑一次**——手工复制不过守卫，只有事后核对能兜住。
 - **逃生门**：建 `~/.pi/agent/state/ts-syntax-guard-off` 可临时停用守卫，仅用于「解析器本身误报」这种极端情况；正常改代码永远不需要——解析器错了就该改代码，因为 pi 用的就是同一个解析器。
 
-### 工作环境：Orca 优先，VSCode / cmux / Ghostty 退役（2026-12-26 改写）
+### 工作环境：Orca 优先，VSCode / Orca / 终端 退役（2026-12-26 改写）
 
 团队日常环境是 **Orca**（ADE，`/Applications/Orca.app`）；VSCode（2026-11-09 退役）、cmux（自建终端）、Ghostty（终端）均已退役，**不要再让用户去开它们的窗口**。
 
 - **一律先想 Orca**：跑命令、看 diff、看渲染效果（Markdown / 图片 / PDF）、开浏览器预览、看 agent 状态，都先在 **Orca** 里完成（`orca` CLI 可脚本控制：worktree / terminal / browser / skills / automations）。
-- **禁止主动启动或驱动 VSCode / cmux / Ghostty**：不执行 `code` / `codef` / `open -a` 打开这些应用；要用户「自己看一眼」时给的是 **Orca 里的操作路径**。
+- **禁止主动启动或驱动 VSCode / Orca / 终端**：不执行 `code` / `codef` / `open -a` 打开这些应用；要用户「自己看一眼」时给的是 **Orca 里的操作路径**。
 - Ghostty 的配置镜像与 `ghostty-watch` 巡检已从基础设施移除；`cmux` 同理（`agents-infra/apps/` 的配置镜像下线）。
 
 > 完整细则：`~/.pi/agent/docs/operations/tools.md`（「工作环境：Orca 优先」节）。工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。

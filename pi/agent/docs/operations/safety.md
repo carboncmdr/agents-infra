@@ -56,7 +56,7 @@
 - **巡检层**：LaunchAgent `com.carboncmdr.agents-dir-guard` 每 60 秒跑一次 `check`——token 到期自动上锁；**无 token 却有人摘了标志**（绕过 guard.py）→ 立即重新上锁 + 弹系统通知 + 记审计。
 - **可回滚**：每次上锁记一次全树快照（保留 5 份），`restore` 可回滚到任一快照。
 
-日常操作（在 cmux / Ghostty / Orca / pi 里执行）：
+日常操作（在 Orca / 终端 / Orca / pi 里执行）：
 
 ```bash
 G=$HOME/.pi/agent/patch/agents-dir-guard/guard.py
@@ -66,7 +66,7 @@ python3 "$G" lock                            # 立刻收回
 python3 "$G" restore --list                  # 快照列表（回滚 --from <名字>）
 ```
 
-局限（诚实）：身份靠环境变量识别，**由 cmux / Ghostty / Orca 敲出的命令、以及 pi 自己执行的命令都会被当作「你本人在操作」**——这是有意设计；真正的防护目标是**没人敲命令就自己往里写的过程**（GUI App 自带安装器、后台服务、被拉起的脚本）。要连「同用户蓄意 `chflags nouchg`」也堵死，需升级成 root 级 `schg`（每次写入要 sudo），见 README。
+局限（诚实）：身份靠环境变量识别，**由 Orca / 终端 / Orca 敲出的命令、以及 pi 自己执行的命令都会被当作「你本人在操作」**——这是有意设计；真正的防护目标是**没人敲命令就自己往里写的过程**（GUI App 自带安装器、后台服务、被拉起的脚本）。要连「同用户蓄意 `chflags nouchg`」也堵死，需升级成 root 级 `schg`（每次写入要 sudo），见 README。
 
 **2026-12-23：`~/.agents` 的跨机同步已撤（macmini 改为临时算力，不再常驻同步），保护已恢复**——两台机器 `policy.json` 都回到 `"immutable": true`、全树 `uchg` 已重新上。若今后要让它与 macmini 保持同步，不能再走常驻双向（后台服务写不进不可变目录），要么单向推、要么用授权中继脚本搬运。
 
