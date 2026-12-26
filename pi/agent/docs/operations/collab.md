@@ -68,4 +68,5 @@
 
 - **默认行为不变**：`transport=auto`，在 Orca 里且 `mode=send` 时先找 Orca 侧对应的终端/结构化 chat（按 `term_` 句柄、标题、workspace 名、worktree 目录名匹配；找不到回退 intercom）。`ask` 仍走 intercom——Orca 的 `question`/`reply` 语义（收件箱 + `orca orchestration check`）尚未接入。
 - **角色与项目边界规则不变**：权限校验（`checkSessionDir` / `checkCallPermission`）仍在发消息之前执行；Orca 通道只是换了投递方式。
-- **未做（后续）**：`agent_wake` 的 Orca 版（`orca agent launch --agent pi --worktree path:<dir>` 起结构化 chat 替代 tmux `pi -n`）；`ask` 的 question/reply 往返；`orca orchestration` 的 Run/Task/Dispatch 记账取代 `TODO.md` 在途状态。
+- **2026-12-26 实测已接通**：`ask` 走 Orca（`--type question` → 对方被 Orca 提示唤醒 → `orca orchestration reply --id <msg>` → 回复以 `Re: <原 subject>` 回到我方收件箱，`orca orchestration check` 轮询匹配）；`agent_wake` 的 Orca 版用 `orca agent launch --agent pi --surface terminal --worktree path:<dir>`（实测返回 `term_…` 句柄，可直接当邮箱地址）。
+- **未做（后续）**：`orca orchestration` 的 Run/Task/Dispatch 记账取代 `TODO.md` 在途状态；`check` 会消费收件箱，并发 ask 会互相抢消息（后续需要按 reqId 缓存/转投）。
