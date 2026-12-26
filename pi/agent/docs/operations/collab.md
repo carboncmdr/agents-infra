@@ -56,3 +56,16 @@
   - **工具化**：`~/.pi/agent/patch/session-sweep/session-sweep.py`（默认干跑、`--kill` 才真删）可做定期巡视；查列表 `tmux list-sessions -F "#{session_name}" | grep '^pi-'`。
 - **等待回复 / 后台任务运行期间由 `~/.pi/agent/extensions/agent-wait-banner.ts` 在 footer 用红色字体提醒**：默认文案 `background tasks still running, please wait!`；有具名等待对象（ask 超时后仍在等回信）时改显 `waiting for <名字> response...`（多个用逗号并列，另有其它活动则追加 ` + background tasks`）。还有未完活动（send 待回信 / ask 阻塞中 / ask 超时后等回信 / 后台任务运行中）且会话静止时显示，活动结束即撤。send 类委派在消息里写明「无需回复」即不点亮；上限兜底：send 窗口 15 分钟（`PI_WAIT_BANNER_TTL_MS`）、ask 超时后的等待窗口 60 分钟（`PI_LATE_WAIT_TTL_MS`）；后者不被用户输入清除，只在收到 intercom 回信或超上限时撤（2026-12-16 用户要求：超时后最容易误以为没事了把窗口关掉）。**没有该机制的场景**（如扩展被关）由 agent 在阶段性汇报首行手写同一句、用 `\x1b[1;31m…\x1b[0m` 包裹；确认全部回复到齐的汇报才不带，拿不准就带。
   - **为什么**：阶段性汇报写得太像总结报告，用户不细看会以为任务全部完成（曾因此在等回执期间差点关掉会话）。
+
+### 会话间协作的 Orca 通道（2026-12-26 加，迁移 Orca 第 3 阶段·第一刀）
+
+跑在 Orca 里的 pi 会话（环境里有 `ORCA_TERMINAL_HANDLE`）现在有两个传输通道：
+
+| 通道 | 何时用 | 底层 |
+| --- | --- | --- |
+| `intercom`（默认） | 对方是 pi-intercom 在线会话；`mode=ask` 一律走这条 | pi-intercom（Outbox / CLI） |
+| `orca` | `agent_call` 的 `transport` 传 `auto`（默认）或 `orca`，且 `mode=send` | `orca orchestration send --to <term_句柄｜orca_session_id:<id>>` |
+
+- **默认行为不变**：`transport=auto`，在 Orca 里且 `mode=send` 时先找 Orca 侧对应的终端/结构化 chat（按 `term_` 句柄、标题、workspace 名、worktree 目录名匹配；找不到回退 intercom）。`ask` 仍走 intercom——Orca 的 `question`/`reply` 语义（收件箱 + `orca orchestration check`）尚未接入。
+- **角色与项目边界规则不变**：权限校验（`checkSessionDir` / `checkCallPermission`）仍在发消息之前执行；Orca 通道只是换了投递方式。
+- **未做（后续）**：`agent_wake` 的 Orca 版（`orca agent launch --agent pi --worktree path:<dir>` 起结构化 chat 替代 tmux `pi -n`）；`ask` 的 question/reply 往返；`orca orchestration` 的 Run/Task/Dispatch 记账取代 `TODO.md` 在途状态。
