@@ -16,3 +16,18 @@
 - **个人隐私类待办分流 local 版**：个人隐私类内容不得写入公开版 TODO / 归档（会随开源仓库公开），改写项目根 `TODO.local.md` + `TODO-archive.local.md`（两文件须入 `.gitignore`），条目格式、紧急度分节、编号规则与公开版完全一致。公开版 TODO 头部加一行分流指引，指引与条文**一律用中性表述（如「个人隐私类待办」）、不点明具体隐私类别**——类别名本身即敏感信息，公开仓库读者看到类别词即可推断仓库主的私人情况。非隐私的普通技术待办照常写公开版。
 - **MEMO.md 备忘录**：放比绿色紧急度还低的超低频备忘（周期性如「每 3~6 个月轮换密钥」、条件触发如「样本 ≥30 笔后重新标定」，无排期压力）。条目格式同 TODO（`[ ]` + `**M11**` 编号前缀 + 时间戳），建议写明下次触发的时间锚点或条件；取最大编号时 `MEMO.md` 与 `MEMO-archive.md` 都要扫。做完移入专属归档 `MEMO-archive.md`（与 TODO-archive 平行、不混放）。不设自动提醒，相关场景出现时主动翻对照。新项目不强制预建，第一次有备忘需求时创建。
 - **边界**：本条管「待办 / 未决 / 计划以后做」；已完成变更的记录（CHANGELOG）、当前规范的描述（SKILL.md）、陈述性代码注释不受限。敏感信息禁入 TODO 文件（占位符表述）；个人隐私类整体分流 local 版。
+
+## 在途状态（Orca）与长期台账（TODO.md）的分工（2026-12-26 加，迁移 Orca 第 3 阶段收尾）
+
+迁移到 Orca 后，「在途状态」有地方放了，和 `TODO.md` 划清边界：
+
+| 用途 | 载体 | 写法 |
+| --- | --- | --- |
+| 还没做 / 打算以后做（长期台账） | 项目根 `TODO.md` + `TODO-archive.md` | 本文件上面那些规矩照旧 |
+| 这件事现在做到哪（在途） | Orca 工作区卡片：comment + workspace-status | `orca worktree set --worktree path:<dir> --comment "…" --workspace-status in-progress\|in-review\|completed` |
+| 多 worker 并行、要完成跟踪 | `orca orchestration` 的 Run / Task / Dispatch | `orca orchestration run-create / task-create / worker-start` |
+
+- **默认用工作区 comment**（轻、UI 与手机都能看；`orca worktree show --worktree path:<dir>` 读回）。`--worktree active` 只在 cwd 落在某个工作区里时能解析，脚本里建议总是用 `path:<绝对路径>`。
+- **Run/Task/Dispatch 只在真正多 worker 编排时用**（声明的 Run、Task 状态机、`worker_done` 归属）；单会话的活儿不必上。
+- **同一事项只在一边在途**：已经在 `TODO.md` 里的待办，开工时从 TODO 移到归档（或标进行中）再在 Orca 卡片上记在途；反过来不要在 Orca 卡片上写完又在 TODO 新建一条重复的。
+- **收尾时**把 workspace-status 置 `completed`（或 `in-review` 若等审阅），并把还须以后做的重新落回 `TODO.md`。

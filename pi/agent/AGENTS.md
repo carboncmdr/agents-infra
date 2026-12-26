@@ -108,6 +108,7 @@ AI 对 git 暂存区（staging area / index）**自主能做的只有只读查�
 ## 待办（TODO）管理：项目根 TODO.md 与 TODO-archive.md + 备忘录 MEMO.md
 
 - 「待办 / 下一步 / 计划以后做」只写项目根 `TODO.md`（活跃，只放 `[ ]`），处理完移入 `TODO-archive.md`，超低频备忘写 `MEMO.md`；禁止写到 skill 正文、CHANGELOG、代码注释等其它地方。
+- **在途状态用 Orca、长期台账用 TODO（2026-12-26 迁移 Orca）**：「这件事现在做到哪」写 Orca 工作区卡片：`orca worktree set --worktree path:<dir> --comment "…" --workspace-status in-progress|in-review|completed`（`orca worktree show` 读回）；多 worker 并行且需要完成跟踪时用 `orca orchestration` 的 Run/Task/Dispatch。`TODO.md` 仍只装「还没做、打算以后做」，**两边不放同一事项**。
 - 每条必须有唯一编号 `**T11**`（项目内递增、永不复用）与时间戳 `（记录：YYYY-MM-DD HH:MM）`；分四级紧急度（🔴 / 🟠 / 🟡 / 🟢），颜色只标 `##` 分节标题。
 - 与 GitHub Issue 不重复：同一事项只在一处在途，转到 Issue 后 TODO 条目归档标「已转移」。
 - 个人隐私类待办分流 `TODO.local.md` / `TODO-archive.local.md`（已 gitignore）。
