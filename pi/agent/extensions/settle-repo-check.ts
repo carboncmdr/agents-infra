@@ -62,6 +62,10 @@ type Worktree = {
 	branch: string;
 	owner_session?: string;
 	owner_cwd?: string;
+	/** 目录名不以仓库名开头（Orca 在 ~/orca/workspaces/<事项> 建的就是这样） */
+	name_warn?: boolean;
+	/** 没有 worktrees.jsonl 所有权记录（多半是 Orca 建的，无法归到某个 pi 会话） */
+	unowned?: boolean;
 };
 type Session = { id: string; name?: string; cwd?: string; status?: string };
 type OutboxResult = { requestId?: string; status?: string; code?: string; detail?: string };
@@ -384,7 +388,12 @@ export default function (pi: ExtensionAPI) {
 						);
 					}
 					for (const w of silent) {
-						logLine(`worktree 静默：${w.repo}:${w.branch} → ${w.path}（无在线所有者会话，非本轮新增）`);
+						const notes = [w.name_warn ? "目录名不以仓库名开头（Orca 建的？）" : "", w.unowned ? "无 pi 会话所有权记录" : ""]
+							.filter(Boolean)
+							.join("；");
+						logLine(
+							`worktree 静默：${w.repo}:${w.branch} → ${w.path}（无在线所有者会话，非本轮新增）${notes ? `〔${notes}〕` : ""}`,
+						);
 					}
 					for (const { to, items } of batches) {
 						const name = sessions.find((s) => s.id === to)?.name ?? "";
