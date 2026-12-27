@@ -156,6 +156,36 @@ function gitOut(dir: string, args: string[]): string | null {
 	}
 }
 
+/** 取该目录所属仓库的主工作区根目录（`git worktree list --porcelain` 第一条）。 */
+function mainWorktreeRoot(dir: string): string | null {
+	const out = gitOut(dir, ["worktree", "list", "--porcelain"]);
+	if (!out) return null;
+	const first = out.split("\n").find((l) => l.startsWith("worktree "));
+	return first ? first.slice("worktree ".length).trim() : null;
+}
+
+/**
+ * 自动处理「local main 落后 origin/main」（2026-12-27 用户要求：警示要触发自动处理）。
+ *
+ * 只做零风险的那一类：主工作区停在 main/master、工作区干净、不领先（ahead == 0）且
+ * 确实落后 → `git merge --ff-only origin/<main>`（快进，不可能产生合并提交或冲突；
+ * 任何不满足的条目直接跳过，仍旧交给会话自己处理）。不 fetch：只用已有的
+ * origin/main 引用，不引入网络不确定性与凭据提示。
+ */
+function autoFastForwardMain(dirs: string[]): void {
+	const seen = new Set<string>();
+	for (const dir of dirs) {
+		const root = mainWorktreeRoot(dir);
+		if (!root || seen.has(root)) continue;
+		seen.add(root);
+		const branch = gitOut(root, ["branch", "--show-current"]) ?? "";
+		if (branch !== "main" && branch !== "master") continue;
+		const d = diagnose(root);
+		if (!d.comparable || d.dirty !== 0 || d.behind <= 0 || d.ahead > 0) continue;
+		gitOut(root, ["merge", "--ff-only", `origin/${branch}`]);
+	}
+}
+
 /** 取本地或 origin 的主分支引用全名（main 优先，回退 master），不存在返回 null。 */
 function mainRef(dir: string, prefix: string): string | null {
 	for (const name of ["main", "master"]) {
@@ -375,6 +405,8 @@ export default function (pi: ExtensionAPI) {
 			const missed = !sawStatusBlock;
 			sawStatusBlock = false;
 			const dirs = targets.size > 0 ? [...targets] : [ctx.cwd];
+			// 先自动处理可安全修复的那一类（local main 落后），再实测生成总结。
+			autoFastForwardMain(dirs);
 
 			const results: { dir: string; status: string }[] = [];
 			const diags: RepoDiag[] = [];
