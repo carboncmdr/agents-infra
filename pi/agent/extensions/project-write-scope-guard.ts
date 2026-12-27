@@ -184,7 +184,7 @@ export default function projectWriteScopeGuard(pi: ExtensionAPI) {
 			const hint =
 				owner.project === owner.owner
 					? `请 call ${owner.owner}（Agent 项目根，dir: ~/Developer/${owner.owner}），由它建 worktree 并 call 它自己的 agentWorker 去改。`
-					: `请 call ${owner.owner}（Agent 项目根，dir: ~/Developer/${owner.owner}），由它建 worktree 并派「${owner.project}-projWorker」去改。`;
+					: `请 call ${owner.owner}（Agent 项目根，dir: ~/Developer/${owner.owner}），由它建 worktree 并派「${owner.project}-projWorker-<编号>」去改。`;
 			return {
 				block: true,
 				reason:
