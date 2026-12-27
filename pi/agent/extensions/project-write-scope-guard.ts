@@ -3,7 +3,7 @@
  *
  * 规则：**Agent 项目由各自的 agent 自己管理——任何 agent 都不得修改其它 agent 项目的任何内容**
  * （代码、`AGENTS.md` / `.pi/` 下的规则文件、CHANGELOG、TODO 全算），没有「接触时顺手改」的例外。
- * 需要它变：`agent_call` 那个 agent，由它建 worktree、再 call 它自己的 agentWorker 去改；
+ * 需要它变：`agentCall` 那个 agent，由它建 worktree、再 call 它自己的 agentWorker 去改；
  * 子项目同理走它的负责人。
  *
  * 本扩展覆盖的是**确定性最强的一层**：`write` / `edit` 工具的目标路径。
@@ -11,7 +11,7 @@
  * 遇到本扩展误判时用逃生门（用户当轮明确授权）：
  *   - `write` / `edit`：本次调用无法加注释，改用 `touch ~/.pi/agent/state/write-scope-allow`（10 分钟有效）。
  *
- * 判定口径（与 `agent_call` 的角色判定共用同一套注册表）：
+ * 判定口径（与 `agentCall` 的角色判定共用同一套注册表）：
  *   - 目标路径落在「已登记的 Agent 项目」或「其名下子项目」内 → 属于某人的项目；
  *   - 目标在本会话自己的项目里、或在共享区（`~/.pi/agent`、`~/.dev/private`、`/tmp`、家目录散文件）
  *     → 放行；

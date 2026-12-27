@@ -30,7 +30,7 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 - **工作流与终端解耦**：全部工作流功能在 Ghostty 与 cmux 里都能正常运行；**pi 扩展不开 cmux 面板**（`/turn-diff view|render` 一律在会话里给文本，终端无关）；cmux 专属的视觉 / 布局操作走 **cmux 自己的 CLI 子命令**（搬 tab 进新分屏：`cmux split-move`，cmux v0.65.2.2-r40 起的原生子命令；原 pi 扩展与 `patch/split-move/move.sh` 封装已移除、归档在 `patch/_retired/split-move/`）。
 - **禁止主动启动或驱动 VSCode**：不执行 `code` / `codef` / `open -a` 打开 VSCode；要用户「自己看一眼」时给 `Ghostty / cmux` 里的操作路径。
 - **配置镜像**：`~/.config/ghostty/config` 与 `~/.config/cmux/*` 的镜像在 `agents-infra/apps/`（权威源是 `~/.config/…`；改完跑 `apps/publish.sh` 收集、`apps/check.sh` 校验）。
-- **Orca 已弃用（2026-12-27 用户决定）**：不再使用 Orca；Orca 专用扩展（`orca-agent-status` / `orca-prefill` / `orca-titlebar-spinner`）已改名 `.disabled`、`agent_call` 的 Orca 通道已移除，待用户卸载 Orca。
+- **Orca 已弃用（2026-12-27 用户决定）**：不再使用 Orca；Orca 专用扩展（`orca-agent-status` / `orca-prefill` / `orca-titlebar-spinner`）已改名 `.disabled`、`agentCall` 的 Orca 通道已移除，待用户卸载 Orca。
 
 > 工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。
 

@@ -119,6 +119,6 @@ git -C ~/Developer/agents-infra ls-files pi/agent/docs | wc -l
 ## 六、历史（改名前的口径）
 
 2026-11-05 之前，这层由 Agent 项目 `CapabilityManagerAgent`（角色名 Prometheus）维护，发布方式是
-「改完全局能力层 → `agent_call` Prometheus 让它同步镜像并提交」，两台机器都可能成为 pusher。
+「改完全局能力层 → `agentCall` Prometheus 让它同步镜像并提交」，两台机器都可能成为 pusher。
 改成单 pusher 是为了消除重复 PR 与双机器生成带来的分叉风险。历史规则见该仓库 git 历史。
 

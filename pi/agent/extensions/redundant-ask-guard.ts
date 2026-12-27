@@ -104,7 +104,7 @@ function buildBrief(modes: { add: boolean; commit: boolean }): string {
 下面这些事用户已经明确授权，**不要用「要不要我…」「需要我…吗」这类问句结尾**，直接执行：
 - 全局能力层（~/.pi/agent 下的 skills / AGENTS.md / docs / patch / extensions）改动后，发布 agents-infra 开源镜像 → 在**本机**跑 python3 ~/.pi/agent/patch/agents-infra-publish/publish.py（发布机 2026-11-16 从 macmini 迁回本机；本机不可达且用户明确要求时可加 PI_PUBLISH_FROM_MACMINI=1 应急发布），不要问用户。
 ${commitLine}
-- 其它 agent 项目的仓库有待提交内容 → 直接 agent_call 对方按其自己的 /add → /commit 处理。
+- 其它 agent 项目的仓库有待提交内容 → 直接 agentCall 对方按其自己的 /add → /commit 处理。
 - /add 预检完全干净 → 自动衔接 /commit；/commit 第 10 步命中发版条件 → 自动 bump / 发版。
 - main 上自最新 tag 以来有 fix / feat 前缀的提交（\`fix(ci)\` / \`fix(test)\` 这类只改测试与流水线的 scope 除外）→ **直接走 /bump → /release 发版，不询问**（2026-11-25 用户立「有 fix 就要发版」；\`release-on-fix-feat.ts\` 在收尾时巡检并强制提醒）。装到用户机器那一步（替换 /Applications 等）仍按项目硬约束问用户。
 - 新建项目 git init、向 agents-registry 追加新 agent 行 → 免确认。
@@ -129,8 +129,8 @@ const AUTHORIZED_HINTS: Array<{ re: RegExp; hint: string }> = [
 			"被 add-mode / commit-mode 暂停时：只有用户当轮明确要求对应步骤时才执行，否则保持安静、把改动留在工作区",
 	},
 	{
-		re: /agent_call|会话间协作|委派对方|自动委派/,
-		hint: "直接 agent_call 对方 agent 按其自己的流程处理",
+		re: /agentCall|会话间协作|委派对方|自动委派/,
+		hint: "直接 agentCall 对方 agent 按其自己的流程处理",
 	},
 	{
 		re: /git init|agents-registry|注册表/,

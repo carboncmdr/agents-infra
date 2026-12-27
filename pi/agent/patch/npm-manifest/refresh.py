@@ -40,7 +40,7 @@ DEFAULT_DST = Path(os.environ.get("AGENTS_INFRA_DIR", Path.home() / "Developer" 
 # 人读「用途」列：脚本无法从包元数据自动提炼，在这里手工维护（按包名）。
 # 新包未收录时回退到包的 description 字段（若也没有则留空，提示补充）。
 PURPOSES = {
-    "pi-intercom": "会话间通信：多 pi 会话消息互通（agent_call / intercom 工具；作者 nicobailon）",
+    "pi-intercom": "会话间通信：多 pi 会话消息互通（agentCall / intercom 工具；作者 nicobailon）",
     "pi-mcp-adapter": "MCP 服务器接入：把 MCP 工具接入 pi（MCP 网关）",
     "pi-provider-volcengine-agent-plan": "火山引擎（Volcengine）模型 provider：Agent Plan 套餐接入",
     "pi-workspace-history": "工作区历史：每轮快照、/undo /redo、/diff 查看、/tree 恢复",

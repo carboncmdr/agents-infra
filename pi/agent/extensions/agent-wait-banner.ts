@@ -26,9 +26,9 @@
  *     agent 干活期间（agent_start..agent_settled）隐藏（用户看着输出、不需要提醒），
  *     停下后若仍有活动则显示；活动全部结束立即撤下。
  *   - **活动来源**（任一成立即视为「还有后台进程在运行」）：
- *       1) send 类委派（`agent_call` mode=send / `intercom` action=send|handover）
+ *       1) send 类委派（`agentCall` mode=send / `intercom` action=send|handover）
  *          发出后未收到回信；
- *       2) ask 类调用（`agent_call` 默认 / `intercom` action=ask）阻塞中；
+ *       2) ask 类调用（`agentCall` 默认 / `intercom` action=ask）阻塞中；
  *       3) 其它扩展上报的活跃活动（pi.events 事件 `agent-wait-banner:activity`，
  *          载荷 `{ source: string, active: boolean }`）——项目扩展可用它把自家
  *          后台任务接进提醒（当前接入：trading-agent 的 `background_run`）。
@@ -43,7 +43,7 @@
  *
  * ## 2026-12-16 修订（ask 超时后继续等，并点名对方）
  *
- * 用户反馈：`agent_call` 的 ask 超时（默认 150 秒）后 footer 提醒立刻消失，但对方其实
+ * 用户反馈：`agentCall` 的 ask 超时（默认 150 秒）后 footer 提醒立刻消失，但对方其实
  * 还在干活、随时会回信——用户差点以为没事了就把窗口关掉。要求：这种「仍在等回复」的
  * 状态要常驻，并写明在等谁（如 `waiting for Atlas response...`）。
  * 本版：
@@ -96,19 +96,19 @@ const LATE_WAIT_TTL_MS = Number(process.env.PI_LATE_WAIT_TTL_MS) || 60 * 60_000;
 
 /** 该调用是否属「send 类委派」：发出后等对方回信（不阻塞）。 */
 function isSendLike(toolName: string, input: Record<string, unknown>): boolean {
-	if (toolName === "agent_call") return input.mode === "send";
+	if (toolName === "agentCall") return input.mode === "send";
 	if (toolName === "intercom") return input.action === "send" || input.action === "handover";
 	return false;
 }
 
 /** 该调用是否属「ask 类调用」：阻塞式等待回复（结束后即结窗）。 */
 function isAskLike(toolName: string, input: Record<string, unknown>): boolean {
-	if (toolName === "agent_call") return input.mode !== "send"; // 默认（未传 mode）= ask
+	if (toolName === "agentCall") return input.mode !== "send"; // 默认（未传 mode）= ask
 	if (toolName === "intercom") return input.action === "ask";
 	return false;
 }
 
-/** 等待对象的显示名：`agent_call` 用 name、`intercom` 用 to，取不到就退回 "peer"。 */
+/** 等待对象的显示名：`agentCall` 用 name、`intercom` 用 to，取不到就退回 "peer"。 */
 function peerLabel(input: Record<string, unknown>): string {
 	const raw = input.name ?? input.to;
 	const text = typeof raw === "string" ? raw.trim() : "";
@@ -309,7 +309,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				toolCallId?: string;
 				input?: Record<string, unknown>;
 			};
-			if (!toolName || (toolName !== "agent_call" && toolName !== "intercom")) return;
+			if (!toolName || (toolName !== "agentCall" && toolName !== "intercom")) return;
 			const args = input ?? {};
 			const key = toolCallId ?? `anon-${Date.now()}-${pendingSends.size + pendingAsks.size}`;
 			if (isSendLike(toolName, args)) {
@@ -335,7 +335,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				input?: Record<string, unknown>;
 			};
 			if (!toolCallId) return;
-			if (toolName !== "agent_call" && toolName !== "intercom") return;
+			if (toolName !== "agentCall" && toolName !== "intercom") return;
 			if (isError) {
 				pendingSends.delete(toolCallId);
 				pendingAsks.delete(toolCallId);
