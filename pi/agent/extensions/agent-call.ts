@@ -1,5 +1,5 @@
 /**
- * Agent Call Extension（agent-call）
+ * Agent Call Extension（agentCall）
  *
  * 跨会话调用工具（基于 pi-intercom）：确保目标 pi 会话在线（不在线则自动启动），
  * 然后发送消息——mode=ask 阻塞等待回复，mode=send 仅投递通知。
@@ -269,7 +269,7 @@ function expectedSessionName(check: { role: Role; project: string }): string | u
 
 /**
  * 名字是否合约定：projLeader 精确匹配；projWorker 允许（并推荐）`-<编号>` 后缀。
- * 2026-12-27 用户立：多个 Worker 并行时名字本身要能区分，否则 `agent_wake` 只认名字会认错人；
+ * 2026-12-27 用户立：多个 Worker 并行时名字本身要能区分，否则 `agentWake` 只认名字会认错人；
  * 跨会话联络仍用 session-id（编号不是唯一地址）。
  */
 function sessionNameMatches(expected: string, requested: string): boolean {
@@ -402,7 +402,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 	});
 
 	async function sendViaOutbox(to: string, message: string): Promise<{ ok: boolean; detail: string }> {
-		const requestId = `agent-call-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+		const requestId = `agentCall-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 		return await new Promise((resolve) => {
 			const timer = setTimeout(() => {
 				pendingOutbox.delete(requestId);
@@ -425,7 +425,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			pi.events.emit(OUTBOX_REQUEST_EVENT, {
 				version: 1,
 				requestId,
-				extensionId: "agent-call",
+				extensionId: "agentCall",
 				extensionName: "Agent Call",
 				to,
 				message,
@@ -472,7 +472,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 	// 工具注册
 	// ---------------------------------------------------------------------------
 	pi.registerTool({
-		name: "agent_wake",
+		name: "agentWake",
 		label: "Agent Wake",
 		description:
 			"确保另一个 pi 会话（pi-intercom 互通）处于在线状态：若不在线，则在指定项目目录用 tmux 启动一个新 pi 会话（pi -n <名字>，名字即 intercom 别名）并等待其注册。dir 支持四类目录（按 ~/.pi/agent/docs/agents-registry.md 校验）：Agent 项目根（停在 main → agentLeader）；Agent 项目的 git worktree（agentWorker）；已登记子项目根（停在 main → projLeader，名字必须是 <项目名>-projLeader）；子项目的 git worktree（projWorker，名字必须是 <项目名>-projWorker-<编号>，如 cmux-projWorker-1）。角色由「项目类型 + 目标目录当前分支」判定，主工作区被切到非 main 分支也算 Worker。子项目只能由负责它的 Agent 或该项目自己的会话联系，其它会话会被拒绝（应 call 负责人）。启动命令带 -a 信任项目文件（子项目有 .pi/settings.json，不带会卡在信任提示上）。非以上四类目录会被拒绝。",
@@ -510,7 +510,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 	});
 
 	pi.registerTool({
-		name: "agent_call",
+		name: "agentCall",
 		label: "Agent Call",
 		description:
 			"调用另一个 pi 会话（pi-intercom 互通）：先确保对方在线（不在线且提供了 dir 时自动唤醒），再发送消息。mode=send 以本会话身份发送通知（不等待）；mode=ask（默认）阻塞等待对方回复。消息为纯文本，对方看不到本会话上下文，请自带背景与明确请求。",

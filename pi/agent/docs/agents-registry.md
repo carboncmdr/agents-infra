@@ -27,7 +27,7 @@
 - **为什么这么定**（两次修订的经过）：2026-11-09 用户先把总经理助理项目从 `ExecutiveAssistantAgent` 改名为 `assistant`（理由是项目名只求简单、性质由 README 声明）；随即改口定稿——**名字里要带 agent**，于是正式规定 `<职责>-agent`、全小写。结论：名字既要不啰嗦（`<职责>-agent` 够短），又要一眼分类（后缀标出这是 Agent 项目）；性质仍由徽章声明，不拿名字当判据。
 - **存量项目**：仍叫 `XxxAgent`（大驼峰）的 Agent 项目，**由用户逐个项目指定新名后再改**；不要自作主张批量改名——GitHub 仓库名、本地目录、跨仓库引用、私有目录、名册、会话 cwd、launchd 路径都是连锁改动，成本高、必须用户点头。
 - **Agent 项目必须挂徽章**：注册表里登记为 Agent 的项目，`README.md` 一律要有 `Type-AI Agent` 徽章（新建时按 `docs/new-agent-scaffold.md` 的徽章规范挂上；缺的算数据错误）。
-- **工具读哪里**：`agent_call` / `agent_wake` 的目录校验在启动时读**本文件的两张表**（为一次校验去读 6 个仓库的 README 太重），因此「改名 / 改性质」= 同时改 README、本文件登记、`carboncmdr` 名册三处，必须一致。`patch/roster-sync/roster-sync-check.py` 会逐个校验注册表里的 Agent 项目是否真有 `Type-AI Agent` 徽章，缺则报错。
+- **工具读哪里**：`agentCall` / `agentWake` 的目录校验在启动时读**本文件的两张表**（为一次校验去读 6 个仓库的 README 太重），因此「改名 / 改性质」= 同时改 README、本文件登记、`carboncmdr` 名册三处，必须一致。`patch/roster-sync/roster-sync-check.py` 会逐个校验注册表里的 Agent 项目是否真有 `Type-AI Agent` 徽章，缺则报错。
 
 ## 团队分组
 
@@ -62,15 +62,15 @@
    - **projLeader = 子项目主工作区（main 分支）**（旧名 subLeader）：只管**自身项目**——local main 的 ff 同步、从自身 main 建删任务 worktree、派 projWorker、按全局工作流合并自身项目的 PR、发自身项目的版、回收自己的 projWorker；对上级 Agent 项目与 sibling 子项目**只读**。
    - **agentWorker = Agent 项目的非 main 分支 worktree**；**projWorker = 子项目的非 main 分支 worktree**（两者行为相同，只差所属项目类型）。Worker（未登记目录 / 家目录里的会话也算，但没有项目身份、只能写共享区）只干当前 worktree 里的具体任务（开发、调试、测试、提交、push 自己的分支 + PR），干完向派它的 Leader 汇报；**不碰 local main、不建删 worktree、不合并 PR、不发版、不写 worktree 以外的项目**。
    - **权限蕴含**：agentLeader ⊃ 名下每个子项目的 projLeader ⊃ 该项目的 projWorker。agentLeader 可以直接在子项目 worktree 里做事（dev-workflow「Leader 出测试」即如此）。
-   - **呼叫协议（2026-12-18 用户立，工具强制）**：只能 call 「自己负责的项目」的 projLeader / projWorker。**别人的子项目一律不直接 contact**——要它变就 call 它的负责人（该 Agent 的 agentLeader，在 Agent 项目根，如 `dir: ~/Developer/dev-agent`），由负责人建 worktree 并派 `<项目名>-projWorker-<编号>` 干活。违反时 `agent_call` / `agent_wake` 直接拒绝并给出正确路径。
-   - **local main / 任务专项 worktree**：任何 Leader 改自己 local main 只能 `fetch` + `merge --ff-only`；做任务一律先从最新 main 拷出 `<仓库名>-<事项>` worktree，任务只在 worktree 里做，派单时把该 worktree 的绝对路径作为 `agent_call` 的 `dir`。
+   - **呼叫协议（2026-12-18 用户立，工具强制）**：只能 call 「自己负责的项目」的 projLeader / projWorker。**别人的子项目一律不直接 contact**——要它变就 call 它的负责人（该 Agent 的 agentLeader，在 Agent 项目根，如 `dir: ~/Developer/dev-agent`），由负责人建 worktree 并派 `<项目名>-projWorker-<编号>` 干活。违反时 `agentCall` / `agentWake` 直接拒绝并给出正确路径。
+   - **local main / 任务专项 worktree**：任何 Leader 改自己 local main 只能 `fetch` + `merge --ff-only`；做任务一律先从最新 main 拷出 `<仓库名>-<事项>` worktree，任务只在 worktree 里做，派单时把该 worktree 的绝对路径作为 `agentCall` 的 `dir`。
    - **无主项目禁止入队**：新增任何非 Agent 项目，必须先登记为某个 Agent 项目的子项目（本文件映射表 + Agent 项目 `AGENTS.md`），否则不得入队。
    - **为什么要分**：子项目有专属规则与工具，只有 cwd 落在子项目（主工作区或 worktree）才被 pi / DSH 加载；但「加载到子项目规则」不等于「只能当 Worker」——子项目主工作区的 main 会话要能建 worktree、派单、管理自身项目，所以单列 projLeader。
-   - **工具校验**：`agent_call` / `agent_wake` 的 `dir` 接受四类目录，按「项目类型 + 该目录当前分支」判角色——Agent 项目根（main → agentLeader）/ Agent 项目 worktree（agentWorker）/ 已登记子项目根（main → projLeader）/ 子项目 worktree（projWorker），其它目录拒绝；子项目会话名必须为 `<项目名>-projLeader` / `<项目名>-projWorker-<编号>`。`.git` 为文件时用 `gitdir:` 反查主仓库，主仓库名按本文件两张表判定项目类型。
+   - **工具校验**：`agentCall` / `agentWake` 的 `dir` 接受四类目录，按「项目类型 + 该目录当前分支」判角色——Agent 项目根（main → agentLeader）/ Agent 项目 worktree（agentWorker）/ 已登记子项目根（main → projLeader）/ 子项目 worktree（projWorker），其它目录拒绝；子项目会话名必须为 `<项目名>-projLeader` / `<项目名>-projWorker-<编号>`。`.git` 为文件时用 `gitdir:` 反查主仓库，主仓库名按本文件两张表判定项目类型。
    - **启动必带 `-a`**：子项目 `.pi/` 下有 `APPEND_SYSTEM.md` 等资源，会触发 pi 的「信任本项目」判定（判据：`.pi/` 下存在 `settings.json` / `extensions` / `skills` / `prompts` / `themes` / `SYSTEM.md` / `APPEND_SYSTEM.md` 任一项）；tmux 后台会话没有人能应答那个提示，不带 `-a` 会卡死在提示上、永远不注册（2026-11-07 实测确认）。
-   - **命名约定（2026-12-18 立；2026-12-27 修订：Worker 必须带编号）**：Agent 项目的 agentLeader / agentWorker 用 `<Agent 名>`（如 `Atlas`）；子项目的 projLeader 用 `<项目名>-projLeader`，**projWorker 用 `<项目名>-projWorker-<编号>`**（如 `cmux-projWorker-1`、`cmux-projWorker-2`）——**不用负责人名字**（子项目会话不叫 `Atlas`）。编号让并行的多个 Worker 名字本身可分（`agent_wake` 只认名字，同名会认错人）；**跨会话联络一律用 session-id**。
+   - **命名约定（2026-12-18 立；2026-12-27 修订：Worker 必须带编号）**：Agent 项目的 agentLeader / agentWorker 用 `<Agent 名>`（如 `Atlas`）；子项目的 projLeader 用 `<项目名>-projLeader`，**projWorker 用 `<项目名>-projWorker-<编号>`**（如 `cmux-projWorker-1`、`cmux-projWorker-2`）——**不用负责人名字**（子项目会话不叫 `Atlas`）。编号让并行的多个 Worker 名字本身可分（`agentWake` 只认名字，同名会认错人）；**跨会话联络一律用 session-id**。
    - **生命周期**：Worker 用完即清（派它的 Leader 负责 `tmux kill-session -t pi-<名字>`），不长期挂着——用户看不到 tmux 后台会话，挂着等于隐形进程；projLeader 由 agentLeader 或用户按需开关。
-   - **全局规则改动的传播**：全局规则（角色定义 / 工作流 / 模板 / 约定）一变，多个项目的 `AGENTS.md` / `.pi/APPEND_SYSTEM.md` 要同批更新时，**按项目归属逐个 `agent_call` 对应 agent 的 agentLeader 完成各自项目（含名下全部子项目）的改动**——本会话自己的项目自己做，别人的项目只派单、不直改；派单前按本文件「子项目映射」表列全清单避免漏项。
+   - **全局规则改动的传播**：全局规则（角色定义 / 工作流 / 模板 / 约定）一变，多个项目的 `AGENTS.md` / `.pi/APPEND_SYSTEM.md` 要同批更新时，**按项目归属逐个 `agentCall` 对应 agent 的 agentLeader 完成各自项目（含名下全部子项目）的改动**——本会话自己的项目自己做，别人的项目只派单、不直改；派单前按本文件「子项目映射」表列全清单避免漏项。
    - **汇报链路**：Worker → 派它的 Leader；**agentLeader 与 projLeader 都可以直接向用户汇报**——用户找的是哪个 Leader，就由哪个 Leader 汇报，不强制经上级中转。
 6. **`.claude/` 一律清理（2026-11-11 用户定，取代 2026-10-17 的「暂留不动」）**：团队只用 pi，其它 harness 一律不维护——各 Agent 项目与子项目**不建 `.claude/` 目录、不存其它 harness 的配置**；项目专属技能与规则移到项目自己的 `.pi/` 下（`.pi/skills` 不再做成指向 `.claude/skills` 的软链接）。存量按项目逐个清理，处理到哪个项目就清哪个。
 7. **迁移口径（2026-11-08 已执行完毕）**：当次全部子项目仓库改为「实体 `AGENTS.md` + 删掉 `.pi/settings.json` 里的四条跨仓库路径 + `.pi/APPEND_SYSTEM.md` 改为指向本仓库 `AGENTS.md` 与全局规则、角色段移入 `AGENTS.md`」。新增子项目照此从零建，**不要再挂软链接、不要再写 `settings.json` 跨仓库路径**。
