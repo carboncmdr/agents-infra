@@ -51,12 +51,12 @@ Jetsam 杀进程看的是内存压力，不是 CPU——CPU 空着、swap 吃满
 **随时判断，不只在任务开头**：任务进行中也要看压力。守卫在 agent 干活期间每 45 秒采样一次，
 升到「重」就发一条 steer 消息（当前工具轮结束后、下次 LLM 调用前送达），AI 必须照做：
 
-1. **停**本机还在跑的吃内存任务——后台任务 `background_stop`，前台进程 `kill`；本轮剩余的本机命令别再继续。
+1. **停**本机还在跑的吃内存任务——后台任务 `backgroundStop`，前台进程 `kill`；本轮剩余的本机命令别再继续。
 2. **搬**到 macmini 重跑——能断点续跑就带断点参数（`--resume` / 检查点 / 已完成清单跳过），不能就整段搬；长任务加 `background:true`。
 3. **后续默认远端**——除几秒级命令与必须本机的操作，剩下的活全部走 macmini。
 
 命令闸门在压力「重」时会把中等内存命令也拦下（提示先停本机任务再搬），逃生门仍是
-`# AI_LOCAL_OK: <理由>`。`macmini_status` / `/macmini status` 会同时显示内存压力。
+`# AI_LOCAL_OK: <理由>`。`macminiStatus` / `/macmini status` 会同时显示内存压力。
 
 怎么快速自查：`sysctl -n vm.swapusage`（used/total）、`memory_pressure -Q`（free 百分比）。
 两块都紧张时不要犹豫，直接搬。
@@ -65,7 +65,7 @@ Jetsam 杀进程看的是内存压力，不是 CPU——CPU 空着、swap 吃满
 
 **北京时间 01:00 – 08:00 不使用 macmini**。这段窗口里：
 
-- `macmini_run`（同步 / 后台）、`macmini_status`、`ssh mac-mini …`、本地 `macmini …` 一律会被守卫拦下；
+- `macminiRun`（同步 / 后台）、`macminiStatus`、`ssh mac-mini …`、本地 `macmini …` 一律会被守卫拦下；
 - 本轮的活在本机做：几秒级命令照常，重活延后到 08:00 之后，或先问用户要不要延后 / 接受本机慢跑；
 - 唯一放行的是**收尾禁时段前已经跑起来的远端后台任务**：`tail` / `cat` / `grep` `/tmp/macmini-jobs/*.log`、`pgrep` 探进程、`tmux kill-session -t pi-mm-*` 停任务——夜里不把这些收干净，任务就会一直挂着；
 - 这条规则没有 AI 端逃生门：夜里确实要用 macmini，只能由用户本人手敲 `/macmini` 或自己在终端操作（AI 不得用任何标记绕过）；
@@ -73,7 +73,7 @@ Jetsam 杀进程看的是内存压力，不是 CPU——CPU 空着、swap 吃满
 
 用户手敲 `/macmini` 是用户本人的操作，照常执行并提示当前处于禁时段（守卫管的是 AI 自主使用）。
 
-## 二、怎么跑：优先用 `macmini_run` 工具
+## 二、怎么跑：优先用 `macminiRun` 工具
 
 （夜间禁时段不可用，见上面「一之三」。）
 
@@ -81,25 +81,25 @@ Jetsam 杀进程看的是内存压力，不是 CPU——CPU 空着、swap 吃满
 自动路径映射、超时与后台管理）：
 
 ```
-macmini_run(command, cwd?, timeout_ms?, background?, label?)
-macmini_status()          # 看两机实时负载，判断该不该分流时用
+macminiRun(command, cwd?, timeout_ms?, background?, label?)
+macminiStatus()          # 看两机实时负载，判断该不该分流时用
 ```
 
 - `cwd` 传**本机路径**即可：`/Users/xhq/Developer/x` → 自动映射成 `/Users/mac/Developer/x`。
   不在 `~/Developer` / `~/.pi/agent` 下的路径会照原样用（远端没有同一份数据，工具会提示）。
 - 长任务用 `background: true`：在 macmini 上开一个**独立 tmux 会话**（`pi-mm-<jobId>`）跑，立即返回
-  `/tmp/macmini-jobs/job-xxx.log`，之后用 `macmini_run` 执行 `tail -n 60 <日志>` 取进度 / 结果。
+  `/tmp/macmini-jobs/job-xxx.log`，之后用 `macminiRun` 执行 `tail -n 60 <日志>` 取进度 / 结果。
   （2026-11-16 全局规则：后台进程一律在 tmux 里跑，SSH / 终端断了任务也不丢；停任务：
   `ssh mac-mini 'tmux kill-session -t pi-mm-<jobId>'`。）
 - 用户手动触发：`/macmini status`、`/macmini <命令>`、`/macmini bg <命令>`。
 
-**输入框下方会亮一行状态提示（2026-11-04 用户立）**：只要真的在用 macmini——调 `macmini_run`
-/ `macmini_status`、敲 `/macmini …`、或直接 `ssh mac-mini …`——pi 输入框正下方就显示
+**输入框下方会亮一行状态提示（2026-11-04 用户立）**：只要真的在用 macmini——调 `macminiRun`
+/ `macminiStatus`、敲 `/macmini …`、或直接 `ssh mac-mini …`——pi 输入框正下方就显示
 `🖥  using macmini (compute machine)`（2026-12-04 起状态栏文案统一英文）；后台任务（`background: true`）会一直亮到远端进程跑完，
 其余情况工具调用结束即撤。所以这一行的含义是确定的：**亮着 = macmini 此刻确实被占用，
 撤掉 = 没在用了**。它是事实反映、不是装饰：不要为了让它亮着而动 macmini，也不要在回复里
-再解释一遍这个提示。已知覆盖边界：`background_run` 里直接嵌 `ssh mac-mini …` 的写法只跟到
-工具调用返回为止（那条通道派出去的后台进程不在跟踪范围内），有长任务请走 `macmini_run` 的
+再解释一遍这个提示。已知覆盖边界：`backgroundRun` 里直接嵌 `ssh mac-mini …` 的写法只跟到
+工具调用返回为止（那条通道派出去的后台进程不在跟踪范围内），有长任务请走 `macminiRun` 的
 `background: true`。
 
 **不要为了省事在 macmini 上再开一个 pi 会话跑一条命令**——模型费用翻倍、任务还要多绕一层。
@@ -142,7 +142,7 @@ ssh mac-mini 'tmux kill-session -t pi-<名字>'
 | 有 | 版本 / 说明 |
 |---|---|
 | 硬件 | 12 核 Intel x86_64，32GB 内存，466GB 盘（约 86GB 可用） |
-| Node | v22.22.3 / npm 10.9.8（`macmini_run` 已钉住 PATH；手写 ssh 时别用 `bash -lc`，那会拿到旧的 Node 16） |
+| Node | v22.22.3 / npm 10.9.8（`macminiRun` 已钉住 PATH；手写 ssh 时别用 `bash -lc`，那会拿到旧的 Node 16） |
 | Python | 系统 3.9.6（Command Line Tools）；登录 shell 里还有个 anaconda 3.10.6，不要依赖它 |
 | 编译 | clang 14、cmake 3.24、Swift 5.7.2（只有 CLT、**没有完整 Xcode → `xcodebuild` 不可用**） |
 | 其他 | git 2.37.1、pandoc 2.19、tmux、xxd、rsync 2.6.9、zip、Chrome（headless 打印 PDF 可用）、brew 3.5.9（x64，装到 /usr/local） |
@@ -155,8 +155,8 @@ ssh mac-mini 'tmux kill-session -t pi-<名字>'
 装工具比任务本身还贵，就留本机跑（命令末尾加 `# AI_LOCAL_OK: <理由>`）：
 
 ```bash
-macmini_run: command -v ffmpeg || brew install ffmpeg   # 首次装依赖多，x64 上要等一会
-macmini_run: brew install go            # 或 rustup（Rust）
+macminiRun: command -v ffmpeg || brew install ffmpeg   # 首次装依赖多，x64 上要等一会
+macminiRun: brew install go            # 或 rustup（Rust）
 ```
 
 ## 五、常见重活的跑法
@@ -164,9 +164,9 @@ macmini_run: brew install go            # 或 rustup（Rust）
 **Node / TypeScript 项目**（仓库已在远端镜像里）：
 
 ```bash
-macmini_run: npm ci --no-audit --no-fund
-macmini_run: npm run build
-macmini_run: npm test
+macminiRun: npm ci --no-audit --no-fund
+macminiRun: npm run build
+macminiRun: npm test
 ```
 
 注意：远端 `node_modules` 是独立的。第一次 1~3 分钟的安装成本要算进判断——只跑一个 5 秒的
@@ -175,17 +175,17 @@ macmini_run: npm test
 **Python / 回测 / 数据处理**（venv 放 `/tmp`，别放仓库）：
 
 ```bash
-macmini_run: python3 -m venv /tmp/<项目>-venv
-macmini_run: /tmp/<项目>-venv/bin/pip install -r requirements.txt
-macmini_run: /tmp/<项目>-venv/bin/python -m pytest tests -q
+macminiRun: python3 -m venv /tmp/<项目>-venv
+macminiRun: /tmp/<项目>-venv/bin/pip install -r requirements.txt
+macminiRun: /tmp/<项目>-venv/bin/python -m pytest tests -q
 ```
 
 **Rust / Go / C++**（先确认工具链，缓存指到 /tmp）：
 
 ```bash
-macmini_run: CARGO_TARGET_DIR=/tmp/<项目>-target cargo build --release
-macmini_run: go build ./... && go test ./...
-macmini_run: cmake -S . -B /tmp/<项目>-build && cmake --build /tmp/<项目>-build -j12
+macminiRun: CARGO_TARGET_DIR=/tmp/<项目>-target cargo build --release
+macminiRun: go build ./... && go test ./...
+macminiRun: cmake -S . -B /tmp/<项目>-build && cmake --build /tmp/<项目>-build -j12
 ```
 
 **Swift**：`swift build -c release --scratch-path /tmp/<项目>-build` 可用，但远端 Swift 是
@@ -194,15 +194,15 @@ macmini_run: cmake -S . -B /tmp/<项目>-build && cmake --build /tmp/<项目>-bu
 **音视频 / OCR**（第一次先装）：
 
 ```bash
-macmini_run: command -v ffmpeg >/dev/null || brew install ffmpeg
-macmini_run: ffmpeg -i input.mp4 -c:v libx264 -crf 23 -c:a aac /tmp/out.mp4
-macmini_run: tesseract shot.png /tmp/out
+macminiRun: command -v ffmpeg >/dev/null || brew install ffmpeg
+macminiRun: ffmpeg -i input.mp4 -c:v libx264 -crf 23 -c:a aac /tmp/out.mp4
+macminiRun: tesseract shot.png /tmp/out
 ```
 
 **批量 PDF / 截图**（Chrome headless，注意路径要写远端路径）：
 
 ```bash
-macmini_run: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+macminiRun: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --headless --disable-gpu --no-pdf-header-footer \
   --print-to-pdf=/tmp/out.pdf file:///Users/mac/Developer/<项目>/tmp/page.html
 ```
@@ -210,10 +210,10 @@ macmini_run: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
 **长任务 / 批量循环**：用 `background: true`，不要占着一个同步调用（远端同样跑在 tmux 会话里，SSH 断了不影响）：
 
 ```
-macmini_run(command: "for i in $(seq 1 200); do ./run_case.sh $i; done > /tmp/run-all.log 2>&1", background: true)
+macminiRun(command: "for i in $(seq 1 200); do ./run_case.sh $i; done > /tmp/run-all.log 2>&1", background: true)
 # 稍后
-macmini_run: tail -n 40 /tmp/macmini-jobs/job-xxxx.log
-macmini_run: pgrep -f /tmp/macmini-jobs/job-xxxx.sh >/dev/null && echo running || echo done
+macminiRun: tail -n 40 /tmp/macmini-jobs/job-xxxx.log
+macminiRun: pgrep -f /tmp/macmini-jobs/job-xxxx.sh >/dev/null && echo running || echo done
 ```
 
 不要在远端命令里写 `nohup … &` / 裸 `cmd &`——`bg-tmux-guard` 会直接拦（2026-11-16 规则）；
@@ -234,9 +234,9 @@ macmini_run: pgrep -f /tmp/macmini-jobs/job-xxxx.sh >/dev/null && echo running |
 远端是你借用的算力，用完别留垃圾：
 
 ```bash
-macmini_run: ps -Ao pid,etime,command | grep -E '<你的任务特征>' | grep -v grep
-macmini_run: kill <pid>                                    # 停掉跑飞的进程
-macmini_run: rm -rf /tmp/macmini-jobs/<job>.sh /tmp/macmini-jobs/<job>.log
+macminiRun: ps -Ao pid,etime,command | grep -E '<你的任务特征>' | grep -v grep
+macminiRun: kill <pid>                                    # 停掉跑飞的进程
+macminiRun: rm -rf /tmp/macmini-jobs/<job>.sh /tmp/macmini-jobs/<job>.log
 ```
 
 `/tmp` 的清理不受删除守卫限制；两个共享目录里的删除要带 `# AI_REMOTE_RM_OK`，且改前必须快照。
@@ -248,7 +248,7 @@ macmini_run: rm -rf /tmp/macmini-jobs/<job>.sh /tmp/macmini-jobs/<job>.log
 |---|---|
 | `ssh: connect ... timed out` / 退出码 255 | 网络或 Tailscale 没通：`ssh mac-mini 'echo ok'` 先测；不通就说明情况，重活可先在本机做 |
 | 退出码 97 + 「远端目录不存在」 | 目录刚在本机建、还没同步过去；等几秒重试，或在远端 `mkdir -p` |
-| 同一个命令远端 Node 版本不对 | 手写 ssh 用了 `bash -lc`（拿到 Node 16）；改用 `macmini_run` 或 `ssh mac-mini '命令'` |
+| 同一个命令远端 Node 版本不对 | 手写 ssh 用了 `bash -lc`（拿到 Node 16）；改用 `macminiRun` 或 `ssh mac-mini '命令'` |
 | `xcrun: error ... requires Xcode` | macmini 只有 Command Line Tools；`xcodebuild` 类任务回本机 / 走 CI |
 | 编译通过但本机跑不起来 | 产物是 x64；本机 arm64 需要重新编，或改用 CI 出 arm64 产物 |
 | pi 会话反复报 `Connection error.` 不动 | macmini 上没有常驻模型代理，模型请求直接打到 provider（默认名单是 tokenplus）。按顺序查：① 网络是否正常（`ssh mac-mini 'curl -sS -o /dev/null -w "%{http_code}" https://api.tokenplus.cn/v1/models'`）；② 凭证是否有效（`~/.pi/agent/auth.json` 里的 tokenplus 条目）；③ 附错误原文向用户汇报。**仍不通就向用户汇报原因，不得自行改用名单外模型顶替。** 连通可以用 `python3 ~/.pi/agent/patch/macmini-models/check.py --ping` 验证 |

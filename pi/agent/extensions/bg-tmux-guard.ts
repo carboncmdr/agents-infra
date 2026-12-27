@@ -10,10 +10,10 @@
  *
  * 本守卫拦两条入口（都是「AI 自己能启动后台进程」的地方）：
  *   ① `bash` 工具——本机 shell；
- *   ② `macmini_run` 工具——远端 shell（远端同样是终端会话，断了任务就没了）。
+ *   ② `macminiRun` 工具——远端 shell（远端同样是终端会话，断了任务就没了）。
  *
  * 合法写法（不拦）：
- *   - `background_run`：扩展内部已经用 `tmux new-session -d` 启动，AI 不用自己加 tmux；
+ *   - `backgroundRun`：扩展内部已经用 `tmux new-session -d` 启动，AI 不用自己加 tmux；
  *   - 命令里出现 tmux（`tmux new-session -d -s pi-xxx …` 自己包一层）；
  *   - 命令里有 `wait`（后台起、返回前等它，属于同步用法，不会丢）；
  *   - 命令末尾带逃生标记 `# AI_AUTHORIZED_BG_NO_TMUX`（仅限用户当次授权：例如确实要
@@ -131,8 +131,8 @@ const DENY = (hit: string, toolName: string) =>
 	`[bg-tmux-guard] 拦截：检测到 ${hit}——后台进程必须跑在 tmux 里（2026-11-16 用户立规：` +
 	`「不论是本机还是 macmini，后台进程都要在 tmux 里面运行」，否则当前窗口 / 终端 / SSH 一挂，任务就跟着没，工作白做）。\n` +
 	`合规写法（任选其一）：\n` +
-	`  1. 用 \`background_run\` 工具（本机；它内部已用 \`tmux new-session -d\` 启动，还会在完成时通知你）；\n` +
-	`  2. 在 macmini 上跑长任务用 \`macmini_run\` 的 \`background:true\`（远端同样走 tmux 会话）；\n` +
+	`  1. 用 \`backgroundRun\` 工具（本机；它内部已用 \`tmux new-session -d\` 启动，还会在完成时通知你）；\n` +
+	`  2. 在 macmini 上跑长任务用 \`macminiRun\` 的 \`background:true\`（远端同样走 tmux 会话）；\n` +
 	`  3. 自己包一层 tmux：\`tmux new-session -d -s pi-<名字> -c <目录> '<命令> > <日志> 2>&1'\`（会话名必须 pi- 前缀）；\n` +
 	`  4. 确实是「后台起、返回前等它」的同步用法：命令里带上 \`wait\`。\n` +
 	`确需 ${toolName} 里起不受 tmux 管理的后台进程时，命令末尾加标记 \`${MARKER}\`（仅限用户当次授权）。`;
@@ -141,7 +141,7 @@ export default function bgTmuxGuard(pi: ExtensionAPI) {
 	pi.on("tool_call", async (event) => {
 		try {
 			const toolName = (event as { toolName?: string }).toolName;
-			if (toolName !== "bash" && toolName !== "macmini_run") return;
+			if (toolName !== "bash" && toolName !== "macminiRun") return;
 			const command = String((event as { input?: { command?: unknown } }).input?.command ?? "");
 			if (!command.trim()) return;
 			const hit = findBackgrounding(command);
@@ -159,8 +159,8 @@ export default function bgTmuxGuard(pi: ExtensionAPI) {
 	const BRIEF = [
 		"【后台进程一律 tmux（2026-11-16 用户立规）】",
 		"所有后台进程都必须跑在 tmux 里（本机与 macmini 同此）——否则当前窗口 / 终端 / SSH 一挂，任务就跟着没，工作白做。",
-		"合规做法：① 本机用 `background_run`（内部已 `tmux new-session -d`）；",
-		"② macmini 长任务用 `macmini_run` 的 `background:true`（远端也是 tmux 会话）；",
+		"合规做法：① 本机用 `backgroundRun`（内部已 `tmux new-session -d`）；",
+		"② macmini 长任务用 `macminiRun` 的 `background:true`（远端也是 tmux 会话）；",
 		"③ 自己包 `tmux new-session -d -s pi-<名字> …`（会话名必须 pi- 前缀）；",
 		"④ 「后台起、返回前等它」同步用法可带 `wait`。",
 		"禁止 `nohup` / `setsid` / `disown` / 裸 `cmd &` 这类脱离终端的写法；确需如此时命令末尾加 `" + MARKER + "`（仅限用户当次授权）。",

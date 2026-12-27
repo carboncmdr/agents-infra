@@ -10,7 +10,7 @@
  *   ① `message_update` 流式检测：单条 assistant 消息里闭合标签超过阈值 / 字符数超过
  *      阈值 → `ctx.abort()` 立即中止本轮（本次事故会在约 2KB 处被切断，而不是长到
  *      73 万字符）。
- *   ② `tool_call` 入口检测：bash / background_run 的命令超过 120KB、或含成片闭合
+ *   ② `tool_call` 入口检测：bash / backgroundRun 的命令超过 120KB、或含成片闭合
  *      标签 → 直接 block，不执行。即使流式检测漏掉，垃圾参数也进不了 shell。
  *
  * 阈值刻意设得远高于正常文本（正常回复不会出现上百个 `</parameter>`、也不会有 300KB
@@ -35,9 +35,9 @@ const MSG_MAX_CHARS = 300_000;
 const MSG_CLOSER_LIMIT = 120;
 /** DSML 原生标记（｜DSML｜）在正文 / 思考里的出现次数上限。 */
 const MSG_DSML_MARK_LIMIT = 60;
-/** bash / background_run 命令参数的长度上限。 */
+/** bash / backgroundRun 命令参数的长度上限。 */
 const CMD_MAX_CHARS = 120_000;
-/** bash / background_run 命令参数里闭合标签的数量上限。 */
+/** bash / backgroundRun 命令参数里闭合标签的数量上限。 */
 const CMD_CLOSER_LIMIT = 20;
 /** 任意工具参数序列化后的兜底上限。 */
 const ARGS_MAX_CHARS = 2_000_000;
@@ -177,7 +177,7 @@ export default function dsmlGuard(pi: ExtensionAPI): void {
 			const model = process.env.PI_MODEL ?? "?";
 
 			// 命令类工具：长度或 DSML 闭合标签异常 → 不执行
-			if (toolName === "bash" || toolName === "background_run") {
+			if (toolName === "bash" || toolName === "backgroundRun") {
 				const cmd = typeof input["command"] === "string" ? (input["command"] as string) : "";
 				const closers = countClosers(cmd);
 				if (cmd.length >= CMD_MAX_CHARS || closers >= CMD_CLOSER_LIMIT) {

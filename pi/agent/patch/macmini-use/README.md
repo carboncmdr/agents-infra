@@ -12,9 +12,9 @@
 
 1. **每轮提示**：往系统提示里追加一段很短的分流判断要求，让 AI 在每条指令开始时先想一秒
    「这条要不要分流」，判断完直接做（不问用户）。
-2. **两条顺手的通道**：`macmini_run`（远端执行，cwd 自动映射、长任务后台化）与
-   `macmini_status`（两机负载概览），避免模型手写 ssh 时踩引号 / PATH 的坑。
-3. **工具强制**：明显的重型本机命令直接拦下，要求改走 `macmini_run`；确需本机执行时用
+2. **两条顺手的通道**：`macminiRun`（远端执行，cwd 自动映射、长任务后台化）与
+   `macminiStatus`（两机负载概览），避免模型手写 ssh 时踩引号 / PATH 的坑。
+3. **工具强制**：明显的重型本机命令直接拦下，要求改走 `macminiRun`；确需本机执行时用
    逃生标记 `# AI_LOCAL_OK: <理由>`。
 
 ## 二、文件
@@ -61,7 +61,7 @@ load 变化），因此不会每轮破坏 prompt 缓存。内容口径：本机 
 
 ### 远端安全
 
-- **git 写**：`macmini_run` 复用 `git-readonly-guard.ts` 的 `checkCommand` 判定，写操作直接拒绝。
+- **git 写**：`macminiRun` 复用 `git-readonly-guard.ts` 的 `checkCommand` 判定，写操作直接拒绝。
   这一条比 macmini 侧的守卫更早——ssh 直接跑 bash 不经过 pi 的 `tool_call`，必须由本工具拦。
 - **递归删除**：非 `/tmp` 的 `rm -r` 默认拒绝（远端 `~/.pi/agent` / `~/.dev/private` 是推过去的副本，删了得重推；2026-12-23 起不再常驻同步），
   带 `# AI_REMOTE_RM_OK` 才放行。
@@ -81,8 +81,8 @@ bun ~/.pi/agent/patch/macmini-use/test-nightgate.ts
 bun ~/.pi/agent/patch/macmini-use/test-remote.ts
 
 # 工具确实注册进 pi（用最小工具集跑一次）
-cd /tmp && pi --approve --no-session --tools macmini_status \
-  -p "调用 macmini_status，把原始文本贴出来"
+cd /tmp && pi --approve --no-session --tools macminiStatus \
+  -p "调用 macminiStatus，把原始文本贴出来"
 ```
 
 ## 五、已知局限（诚实）

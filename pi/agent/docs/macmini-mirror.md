@@ -30,7 +30,7 @@
    （pi 扩展 + 全局 git hook）。这不是设计出来的，是同步 `.git` 逼出来的补丁。
 3. **worktree 在另一台机器上是死的**：目录同步过去了，但 `.git` 指针写的是对端绝对路径
    （`gitdir: /Users/xhq/...`），`git status` 直接 fatal，`git worktree list` 显示 `prunable`。
-4. **远端递归删除会删到本机**：`macmini_run` 上最危险的一个 footgun。
+4. **远端递归删除会删到本机**：`macminiRun` 上最危险的一个 footgun。
 5. **逐字节校验**要扫 7.7 GB，而项目代码本来就能用 git 校验。
 
 改成「代码走 GitHub」后，上面五条全部消失：单一权威源、线性历史、PR 门禁、SSH 加密传输，
@@ -122,8 +122,8 @@ ssh -L 8385:127.0.0.1:8384 mac-mini    # 浏览器打开 http://127.0.0.1:8385
   人工比较保留正确版本。
 - **误删恢复**：`~/.syncthing-versions/<folder>/`（保留 30 天）可取回；共享目录另有飞书快照兜底。
 - **macmini 上没有 node_modules**：clone 完进项目目录 `npm ci` 一次即可（依赖不参与同步）。
-- **重活分流**：哪些活该放 macmini、怎么跑，见 skill `macmini-use`；执行通道是 `macmini_run` /
-  `macmini_status` 工具，不要手写 ssh 引号。
+- **重活分流**：哪些活该放 macmini、怎么跑，见 skill `macmini-use`；执行通道是 `macminiRun` /
+  `macminiStatus` 工具，不要手写 ssh 引号。
 
 ## 七、首次迁移记录
 

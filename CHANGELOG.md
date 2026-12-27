@@ -9,6 +9,36 @@
 
 > 按全局 CLAUDE.md「同步动作只记权威源的 CHANGELOG」规矩：通用能力的同步只记本文件，**不记到各业务 agent 项目**（如 DayTradingAgent 等）的 CHANGELOG，避免污染那些项目自己的变更记录。
 
+## 2026-12-28
+
+- **镜像同步（2026-12-28）**：从全局 `~/.pi/agent` 单向发布。
+  **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
+  **改了什么**：23 个文件——
+  - `pi/agent/AGENTS.md`
+  - `pi/agent/docs/macmini-mirror.md`
+  - `pi/agent/docs/operations/machine.md`
+  - `pi/agent/docs/operations/safety.md`
+  - `pi/agent/docs/operations/tools.md`
+  - `pi/agent/extensions/agent-wait-banner.ts`
+  - `pi/agent/extensions/background-tasks.ts`
+  - `pi/agent/extensions/bg-tmux-guard.ts`
+  - `pi/agent/extensions/dsml-guard.ts`
+  - `pi/agent/extensions/goal/README.md`
+  - `pi/agent/extensions/goal/index.ts`
+  - `pi/agent/extensions/goal/templates.ts`
+  - `pi/agent/extensions/macmini-model-guard.ts`
+  - `pi/agent/extensions/macmini-use/classify.ts`
+  - `pi/agent/extensions/macmini-use/index.ts`
+  - `pi/agent/extensions/macmini-use/nightgate.ts`
+  - `pi/agent/extensions/macmini-use/remote.ts`
+  - `pi/agent/extensions/macmini-use/status.ts`
+  - `pi/agent/extensions/xpilot-guard.ts`
+  - `pi/agent/patch/macmini-git-readonly/README.md`
+  - `pi/agent/patch/macmini-use/README.md`
+  - `pi/agent/patch/session-sweep/session-sweep.py`
+  - `pi/agent/skills/macmini-use/SKILL.md`
+  **回归风险**：无（只同步内容，不改本仓库自身逻辑）。
+
 ## 2026-12-27
 
 - **镜像同步（2026-12-27）**：从全局 `~/.pi/agent` 单向发布。

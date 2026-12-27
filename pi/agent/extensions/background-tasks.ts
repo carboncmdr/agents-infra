@@ -6,10 +6,10 @@
  * （长构建、批量任务、采样循环等）——没有后台任务能力，这类循环根本转不起来。
  * 本扩展用 **tmux 会话** + 完成时 `pi.sendMessage(..., { triggerTurn: true })` 补上这一能力：
  *
- *   - `background_run`   ≈ CC 的 `Bash(run_in_background=true)`：非阻塞启动、输出落文件，
+ *   - `backgroundRun`   ≈ CC 的 `Bash(run_in_background=true)`：非阻塞启动、输出落文件，
  *                          进程结束时以通知消息唤醒 AI（消息里带输出尾部 + 完整日志路径）。
- *   - `background_stop`  ≈ CC 的 `TaskStop`：杀掉对应的 tmux 会话（含整棵进程树）。
- *   - `background_list`  ≈ 查看后台任务清单、tmux 会话名与日志路径。
+ *   - `backgroundStop`  ≈ CC 的 `TaskStop`：杀掉对应的 tmux 会话（含整棵进程树）。
+ *   - `backgroundList`  ≈ 查看后台任务清单、tmux 会话名与日志路径。
  *
  * **2026-11-16 用户立规：后台进程一律在 tmux 里跑（本机与 macmini 同此）。**
  * 理由：前台窗口 / pi 会话挂掉时，普通子进程会一起没（工作白做）；tmux 会话独立于
@@ -141,7 +141,7 @@ function buildWrapper(opts: {
 	return (
 		[
 			"#!/bin/bash",
-			`# 由 pi 的 background_run 生成（任务 ${opts.id}，来源会话 ${opts.sid}）。`,
+			`# 由 pi 的 backgroundRun 生成（任务 ${opts.id}，来源会话 ${opts.sid}）。`,
 			`# 本脚本在独立 tmux 会话 ${opts.session} 里执行：pi 窗口 / 终端挂掉不影响它继续跑。`,
 			...envLines,
 			"exec </dev/null",
@@ -441,7 +441,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 	}
 
 	pi.registerTool({
-		name: "background_run",
+		name: "backgroundRun",
 		label: "后台运行（tmux）",
 		description:
 			"在后台运行一条 bash 命令（立即返回、不阻塞对话）；命令在**独立 tmux 会话**里执行——当前 pi 窗口 / 终端挂掉也不会中断，工作不会丢。" +
@@ -554,7 +554,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 	});
 
 	pi.registerTool({
-		name: "background_list",
+		name: "backgroundList",
 		label: "后台任务清单",
 		description: "列出后台任务（运行中 / 已完成）及其 tmux 会话、日志路径。",
 		parameters: Type.Object({}),
@@ -583,11 +583,11 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 	});
 
 	pi.registerTool({
-		name: "background_stop",
+		name: "backgroundStop",
 		label: "停止后台任务",
 		description: "停止一个后台任务（杀掉它所在的 tmux 会话，含其全部子进程）。",
 		parameters: Type.Object({
-			id: Type.String({ description: "后台任务 id（如 bg-3；用 background_list 可查）" }),
+			id: Type.String({ description: "后台任务 id（如 bg-3；用 backgroundList 可查）" }),
 		}),
 		executionMode: "sequential",
 		async execute(_toolCallId, params) {
@@ -650,7 +650,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 
 	// 会话退出（Ctrl+C / 窗口关闭 / /new / /resume）：**任务继续在 tmux 里跑**。
 	// 2026-11-16 用户立规：后台进程必须在 tmux 里跑，「窗口挂了工作不丢」——所以关会话
-	// 不再杀任务（杀 = 主动丢工作）。想停请用 background_stop 或 tmux kill-session。
+	// 不再杀任务（杀 = 主动丢工作）。想停请用 backgroundStop 或 tmux kill-session。
 	pi.on("session_shutdown", async () => {
 		shuttingDown = true;
 		if (flushTimer) {

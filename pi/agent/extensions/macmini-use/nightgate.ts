@@ -4,7 +4,7 @@
  * 沿革：2026-12-07 用户立「北京时间晚上21:30到第二天早上09:30禁止使用macmini」，
  * 2026-12-14 用户把窗口收窄为 01:00 – 08:00（凌晨才停、早上早点放开）。
  *
- * 适用范围：不发起任何新的 macmini 操作——`macmini_run`（同步 / 后台）、`macmini_status`、
+ * 适用范围：不发起任何新的 macmini 操作——`macminiRun`（同步 / 后台）、`macminiStatus`、
  * `ssh mac-mini …`、本地 `macmini` CLI（macmini-tmux 的 ssh 封装）。一句话：夜里不往那台机器派活。
  *
  * 唯一放行：**收尾既有任务**——读远端日志（tail / cat / grep …）、探进程（pgrep / ps）、
