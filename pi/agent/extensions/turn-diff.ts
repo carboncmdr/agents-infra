@@ -582,187 +582,31 @@ function formatChunkLabel(chunk: PatchChunk, report: ReportData, index: number):
 }
 
 /**
- * 调 cmux 时用的环境变量：去掉「调用者上下文」那几个。
- *
- * pi 会话可能在 cmux 里启动，此时 `CMUX_WORKSPACE_ID` / `CMUX_SURFACE_ID` 会被 cmux 的
- * CLI 当成路由依据；如果那个 surface 已经被关掉（或换了窗口），CLI 会直接报
- * `Source surface not found`。去掉它们，让 cmux 用「当前聚焦的面板」自己判断。
- * 注意 `CMUX_SOCKET` / `CMUX_SOCKET_PATH` 要保留——那是「连哪个 app 实例」的依据。
+ * 把某个文件的 patch 整理成「改后」一侧的纯文本片段：上下文行 + 新增行，去掉 diff 头
+ * 与删除行。给 `/turn-diff render` 用（完全不用面板，直接贴进会话）。
  */
-function cmuxCallEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env };
-  for (const key of ["CMUX_WORKSPACE_ID", "CMUX_SURFACE_ID", "CMUX_PANEL_ID"]) delete env[key];
-  return env;
-}
-
-/** 找 cmux 的命令行（app 包内）；没装 cmux 时返回 null。 */
-function findCmuxCli(): string | null {
-  const homes = ["/Applications", path.join(os.homedir(), "Applications")];
-  const found: string[] = [];
-  for (const dir of homes) {
-    try {
-      for (const name of fs.readdirSync(dir)) {
-        if (!/^cmux.*\.app$/i.test(name)) continue;
-        const cli = path.join(dir, name, "Contents/Resources/bin/cmux");
-        if (fs.existsSync(cli)) found.push(cli);
-      }
-    } catch {
-      // 目录不存在就跳过
-    }
-  }
-  found.sort((left, right) => (left.includes("STAGING") ? -1 : right.includes("STAGING") ? 1 : 0));
-  return found[0] ?? null;
-}
-
-/**
- * 当前会话是否跑在 cmux 里（cmux 会注入 CMUX_* 环境变量）。
- *
- * 工作流在 Ghostty 等任何终端都要能跑：cmux 只是「多了视觉呈现辅助」的终端，
- * 不在 cmux 里时不能用它的 diff / markdown 面板（也不该把用户切到 cmux 窗口），
- * 走会话内文本降级。
- */
-function inCmux(): boolean {
-  return Boolean(
-    process.env.CMUX_WORKSPACE_ID ||
-      process.env.CMUX_SURFACE_ID ||
-      process.env.CMUX_PANEL_ID ||
-      process.env.CMUX_SOCKET ||
-      process.env.CMUX_SOCKET_PATH,
-  );
-}
-
-/** HTML 转义：正文里的 < > & 不能原样塞进 span，否则会破坏结构。 */
-function escapeHtml(text: string): string {
-  // `~` 也要转义：否则原文里的 ~~删除线~~ 会被 markdown 当成真删除线，和本次改动混淆
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/~/g, "&#126;");
-}
-
-/** 原文里本来就有删除线 / 下划线标记吗（用来提示可能混淆）。 */
-function hasOwnMarks(text: string): boolean {
-  return /~~|\<\/?u\>|\<\/?ins\>|\<\/?del\>|\<\/?s\>/.test(text);
-}
-
-/**
- * 组装 `render` 交给 cmux markdown 面板的文档。
- *
- * 只呈现「红的删除行 / 绿的新增行」：整行套 `.hljs-deletion` / `.hljs-addition`（cmux 的
- * diff CSS 给了红/绿底色与浅色字，这是那个面板里唯一能用上颜色的方式——sanitizer 会清掉
- * 行内 style），行内真正变了的片段再用 `<del>` 划中划线、`<u>` 加下划线。上下文行一律不渲染，
- * 也不放源码围栏（要看源码请用 `/turn-diff file`）。
- */
-function buildRenderDocument(chunkText: string): string {
+function buildRenderedText(chunkText: string): string {
   const lines = chunkText.split("\n");
   const out: string[] = [];
-  let ambiguous = false;
-  const wrap = (kind: "deletion" | "addition", line: string, segments: Array<[string, boolean]>, mark: "del" | "u") => {
-    const body = segments
-      .map(([text, strong]) => (strong ? `<${mark}>${escapeHtml(text)}</${mark}>` : escapeHtml(text)))
-      .join("");
-    out.push(`<span class="hljs-${kind}">${body}</span>`);
-    out.push("");
-  };
-
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index];
-    const isRemoved = line.startsWith("-") && !line.startsWith("--- ");
-    const isAdded = line.startsWith("+") && !line.startsWith("+++ ");
-    if (!isRemoved && !isAdded) {
-      index += 1;
+  for (const line of lines) {
+    if (
+      line.startsWith("diff --git ") ||
+      line.startsWith("index ") ||
+      line.startsWith("--- ") ||
+      line.startsWith("+++ ") ||
+      line.startsWith("@@")
+    ) {
       continue;
     }
-    // 收集连续的删除行与紧随其后的新增行，按顺序配对做词级 diff
-    const removed: string[] = [];
-    while (index < lines.length && lines[index].startsWith("-") && !lines[index].startsWith("--- ")) {
-      removed.push(lines[index].slice(1));
-      index += 1;
+    if (line.startsWith("-")) continue;
+    if (line.startsWith("+") || line.startsWith(" ")) {
+      out.push(line.slice(1));
+      continue;
     }
-    const added: string[] = [];
-    while (index < lines.length && lines[index].startsWith("+") && !lines[index].startsWith("+++ ")) {
-      added.push(lines[index].slice(1));
-      index += 1;
-    }
-    const pairs = Math.min(removed.length, added.length);
-    for (let pair = 0; pair < pairs; pair += 1) {
-      if (hasOwnMarks(removed[pair]) || hasOwnMarks(added[pair])) ambiguous = true;
-      const { del, add } = inlineTokens(removed[pair], added[pair]);
-      wrap("deletion", removed[pair], del, "del");
-      wrap("addition", added[pair], add, "u");
-    }
-    for (const text of removed.slice(pairs)) {
-      if (hasOwnMarks(text)) ambiguous = true;
-      wrap("deletion", text, [[text, false]], "del");
-    }
-    for (const text of added.slice(pairs)) {
-      if (hasOwnMarks(text)) ambiguous = true;
-      wrap("addition", text, [[text, false]], "u");
-    }
+    out.push(line);
   }
-
-  const header = [
-    "**改动**：<span class=\"hljs-deletion\">红底=删除行</span>（被删的片段加<del>中划线</del>）、"
-      + "<span class=\"hljs-addition\">绿底=新增行</span>（新增的片段加<u>下划线</u>）。未变动的行不在这里显示。",
-  ];
-  if (ambiguous) {
-    header.push(
-      "",
-      "> ⚠️ 这一轮的改动内容里本来就有删除线 / 下划线标记（`~~`、`<u>`、`<ins>` 之类），下面的颜色与划线是本次改动的标记，可能和原文样式混在一起——原文里的标记这里一律按字面显示。",
-    );
-  }
-  if (out.length === 0) {
-    return "";
-  }
-  return [...header, "", ...out].join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
-}
-
-/**
- * 把某个文件的 patch 交给 cmux 的 diff 面板（自带行级红绿 + 可开的词级高亮）。
- *
- * 注意这个面板只能分屏打开（cmux 的 diff API 没有 tab 模式）；打开后把焦点切过去，
- * 因为用户敲命令的目的就是马上看。
- */
-async function openPatchInCmux(chunk: PatchChunk): Promise<{ ok: boolean; message: string }> {
-  const cli = findCmuxCli();
-  if (!cli) return { ok: false, message: "没找到 cmux（/Applications 下没有 cmux*.app），无法打开 diff 面板。" };
-  const target = path.join(os.tmpdir(), `turn-diff-patch-${Date.now()}.patch`);
-  try {
-    fs.writeFileSync(target, chunk.text.endsWith("\n") ? chunk.text : `${chunk.text}\n`);
-  } catch (error) {
-    return { ok: false, message: `写临时 patch 失败：${String(error)}` };
-  }
-  const result = await run(cli, ["diff", target, "--title", chunk.path, "--focus", "true"], undefined, 30_000, cmuxCallEnv());
-  if (!result.ok) {
-    return { ok: false, message: `cmux diff 打开失败：${(result.stderr || result.error || "").trim().split("\n")[0]}` };
-  }
-  const surface = /surface=\S+/.exec(result.stdout)?.[0] ?? "";
-  return { ok: true, message: `已在 cmux 的 diff 面板打开：${chunk.path}（${surface || "面板已打开"}，已切到该面板）` };
-}
-
-/** 把渲染文档写到临时文件并交给 cmux 打开（打开后切焦点）。 */
-async function openRenderedInCmux(chunk: PatchChunk): Promise<{ ok: boolean; message: string }> {
-  const cli = findCmuxCli();
-  if (!cli) return { ok: false, message: "没找到 cmux（/Applications 下没有 cmux*.app），无法渲染。" };
-  const fragment = buildRenderDocument(chunk.text);
-  if (!fragment.trim()) return { ok: false, message: "这个文件的改动没有可显示的内容。" };
-  const target = path.join(os.tmpdir(), `turn-diff-view-${Date.now()}.md`);
-  try {
-    fs.writeFileSync(target, fragment + "\n");
-  } catch (error) {
-    return { ok: false, message: `写临时文件失败：${String(error)}` };
-  }
-  // 优先 `cmux open`：它把 .md 作为**标签页**放进当前聚焦的 pane；失败时退回 markdown open（会 split）。
-  const env = cmuxCallEnv();
-  // 用户敲这个命令就是为了马上看，所以直接把焦点切到新面板（--focus true）
-  let result = await run(cli, ["open", target, "--focus", "true"], undefined, 20_000, env);
-  if (!result.ok) {
-    result = await run(cli, ["markdown", "open", target, "--focus", "true"], undefined, 20_000, env);
-  }
-  if (!result.ok) {
-    const detail = (result.stderr || result.error || "").trim().split("\n")[0];
-    return { ok: false, message: `cmux 渲染失败：${detail}（已试过 cmux open 与 cmux markdown open）` };
-  }
-  const surface = /surface=\S+/.exec(result.stdout)?.[0] ?? "";
-  return { ok: true, message: `已交给 cmux 渲染改动片段：${chunk.path}（${surface || "面板已打开"}，已切到该面板）` };
+  if (out.length === 0) return "";
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
 }
 
 /** 统计行的加减号上色（CLI 与会话共用同一套）。 */
@@ -869,7 +713,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerCommand("turn-diff", {
     description:
-      "把上一轮 AI 改了什么贴进会话（纯 git）：不带参数给摘要，file 给正文（file 2 看某个文件），view 2 在 cmux 的 diff 面板打开该文件（词级高亮可开），render 2 在 cmux 的 markdown 面板渲染改后片段（公式可排版），on/off 切换自动贴",
+      "把上一轮 AI 改了什么贴进会话（纯 git）：不带参数给摘要，file 给正文（file 2 看某个文件），view 2 把该文件的 diff 以彩色文本贴进会话，render 2 贴该文件改后的片段（纯文本），on/off 切换自动贴",
     handler: async (args: string, ctx: any) => {
       const tokens = (args ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -894,8 +738,7 @@ export default function (pi: ExtensionAPI) {
           return;
         }
         if (token === "view" || token === "render") {
-          // view：交给 cmux 的 diff 面板（行级红绿 + 可选词级高亮）
-          // render：交给 cmux 的 markdown 面板（改后片段 + 公式排版）
+          // view：彩色文本 patch 贴进会话；render：改后一侧的纯文本片段贴进会话（都不开面板）
           wantBody = true;
           if (token === "view") wantView = true;
           else wantRender = true;
@@ -992,20 +835,19 @@ export default function (pi: ExtensionAPI) {
             ctx?.ui?.notify?.(`${verb} 一次只看一个文件；用 ${verb} <编号> 指定（先 /turn-diff list 看编号）。`, "info");
             return;
           }
-          if (inCmux()) {
-            const opened = wantView ? await openPatchInCmux(chosen[0]) : await openRenderedInCmux(chosen[0]);
-            ctx?.ui?.notify?.(opened.message, opened.ok ? "info" : "error");
+          if (wantRender) {
+            const rendered = buildRenderedText(chosen[0].text);
+            if (!rendered.trim()) {
+              ctx?.ui?.notify?.("这个文件的改动没有可显示的内容。", "info");
+              return;
+            }
+            report = { ...report, patch: rendered, showPatch: true, fullPatch: true };
+            pi.appendEntry(ENTRY_TYPE, report);
+            ctx?.ui?.notify?.(`已把 ${chosen[0].path} 改后的片段贴进会话。`, "info");
             return;
           }
-          // 非 cmux 终端（Ghostty 等）：没有面板可开，退化为会话内彩色文本 patch
           report = { ...report, patch: chosen[0].text, showPatch: true, fullPatch: true };
           pi.appendEntry(ENTRY_TYPE, report);
-          ctx?.ui?.notify?.(
-            wantRender
-              ? "当前不在 cmux 终端：已退化为会话内文本显示（cmux 里才有 markdown 面板排版）。"
-              : "当前不在 cmux 终端：diff 已在会话里以文本显示（cmux 里可开 diff 面板）。",
-            "info",
-          );
           return;
         }
         report = { ...report, patch: chosen.map((chunk) => chunk.text).join("\n"), showPatch: true, fullPatch: true };
