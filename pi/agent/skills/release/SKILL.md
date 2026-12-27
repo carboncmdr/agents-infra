@@ -117,6 +117,12 @@ description: "打 tag 发布版本：读取版本号与 CHANGELOG，打带注释
    - `git -C <主工作区> push origin <tag> # AI_SENSITIVE_CHECKED`。
    - 若被拒（远程已存在）→ 回到第 3 步异常处理（**不自行 `--force`**）。
 
+6.5 **CI 门禁：构建与测试全绿之后才建 Release（2026-12-27 用户立）**
+   - 项目有 tag 触发的构建 / 测试 workflow 时，发布必须在**「该 tag 的构建 workflow + 测试 workflow 全部 success」之后**执行。任一还在 queued / in_progress、或失败 → **不发布**，汇报也只能说「tag 已推、CI 进行中」，不能说「已发布」。
+   - 检查方式：`gh run list`（或 `gh api repos/<owner>/<repo>/actions/runs`）按该 tag 定位两条 run，确认 `status=completed` 且 `conclusion=success`；缺一条就等。
+   - **由 workflow 自动建 Release 的项目**（如在 build 成功后 `workflow_run` 创建 Release、挂资产）：必须确认它的创建条件同时覆盖「构建」与「测试」——测试 workflow（如 `unit-tests`）并行跑、失败只标红自己、Release 照样创建的实现**不合格**，须改成两者都 success 才建 Release；改 workflow 走项目自己的 PR 流程，改完再发版。
+   - 想先验证再发：用 `workflow_dispatch` 从 main 触发构建 / 测试，绿了再打 tag（对齐下方「构建失败怎么办」第 5 条）。
+
 7. **创建 GitHub Release**
    - 先 `gh release view <tag>` 确认是否已有 Release：
      - 无 → `gh release create <tag> --title "<项目名> <版本号>" --notes "<notes>" # AI_SENSITIVE_CHECKED`（title 格式见「Release 标题」一节；标记见第 4 步「完成后的放行标记」）。

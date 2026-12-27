@@ -90,6 +90,7 @@ AI 对 git 暂存区（staging area / index）**自主能做的只有只读查�
 - **提交只走 `/commit`**：禁止在 bash 里手写裸 `git commit`（会跳过敏感扫描与 cache 检测）；触发来源只有「用户当轮 `/commit`」与「`/add` 预检完全干净后的自动衔接」，其余不得触发；命中敏感 / cache 检测即彻底终止，须重新触发。
 - **版本**：项目根 `VERSION` 是唯一权威，所有版本引用核心数字必须一致；「是否已发布」只认 `gh release view vX.Y.Z`（`not found` = 未发布），不得凭 VERSION / CHANGELOG / commit 历史推断。
 - **自动发版**：自最新 tag 以来 main 上有 `fix` / `feat` 前缀提交（`fix(ci)` / `fix(test)` 与纯文档 / chore 除外）→ 不询问，走 `/bump` → `/add` → `/commit` → `/release`。
+- **先构建 + 测试全绿再 Release（2026-12-27 用户立）**：tag 推送只是开始——该 tag 的构建 workflow 与测试 workflow（如 `unit-tests`）全部 success 之后才创建 Release、才能说「已发布」；只有 tag、CI 还在跑时汇报须写「tag 已推、CI 进行中」。workflow 自动建 Release 的项目，其创建条件必须同时覆盖构建与测试，否则先改 workflow 再发版。
 - **发版失败**：不删 / 不改 / 不移动已发布的 tag 与 Release，bump 到下一个修订号重发（失败历史原样保留）。
 - **CHANGELOG**：每次文件增删改都记（为什么 + 改了什么）；涉及已有记录时回溯并评估回归风险，有风险必须告知用户。
 

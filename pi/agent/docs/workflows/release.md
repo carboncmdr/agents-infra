@@ -47,3 +47,12 @@
 ### 溯源与防回归（核心要求）
 
 新改动涉及 CHANGELOG 已有记录的文件 / 功能 / 规则时，必须：① **回溯历史条目**，理解当初为什么改；② **评估回归风险**——新改动是否删除 / 弱化了当初的修复逻辑、恢复了被移除的问题行为、改变了当初设定的参数 / 条件 / 边界；③ 有回归风险**必须立即、明确告知用户**（原来解决什么问题、新改动哪部分会破坏它、不处理的后果、建议的处理方式：保留修复 / 兼容调整 / 接受回归并记录）；④ 无回归则照常执行。
+
+## 先 build + unit-test 通过再 Release（2026-12-27 用户立）
+
+发版的顺序是「tag → 构建与测试全绿 → Release」，不是「tag 一推就算发了」。
+
+- **不许先宣布发布**：tag 推上去时构建 / 测试通常刚开始（cmux 的 build 约 86 分钟、unit-tests 更久），此时只有 tag、还没有 Release——汇报只能说「tag 已推、CI 进行中」，不能说「已发版」。
+- **Release 创建前置**：该 tag 的构建 workflow 与测试 workflow 必须全部 `completed` + `success`。用 `gh run list` 或 `gh api repos/<owner>/<repo>/actions/runs` 逐条确认，缺一条就等，有失败就走递进版本规则。
+- **workflow 自动建 Release 的项目**（build 成功后由 `workflow_run` 建 Release 并挂资产）：创建条件必须同时覆盖构建与测试。测试并行跑、失败只标红自己、Release 照样建的实现不合格，先改 workflow（走项目 PR）再发版。
+- 想提前验证：`workflow_dispatch` 从 main 跑一次构建 + 测试，绿了再打 tag。
