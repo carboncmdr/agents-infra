@@ -614,6 +614,23 @@ function findCmuxCli(): string | null {
   return found[0] ?? null;
 }
 
+/**
+ * 当前会话是否跑在 cmux 里（cmux 会注入 CMUX_* 环境变量）。
+ *
+ * 工作流在 Ghostty 等任何终端都要能跑：cmux 只是「多了视觉呈现辅助」的终端，
+ * 不在 cmux 里时不能用它的 diff / markdown 面板（也不该把用户切到 cmux 窗口），
+ * 走会话内文本降级。
+ */
+function inCmux(): boolean {
+  return Boolean(
+    process.env.CMUX_WORKSPACE_ID ||
+      process.env.CMUX_SURFACE_ID ||
+      process.env.CMUX_PANEL_ID ||
+      process.env.CMUX_SOCKET ||
+      process.env.CMUX_SOCKET_PATH,
+  );
+}
+
 /** HTML 转义：正文里的 < > & 不能原样塞进 span，否则会破坏结构。 */
 function escapeHtml(text: string): string {
   // `~` 也要转义：否则原文里的 ~~删除线~~ 会被 markdown 当成真删除线，和本次改动混淆
@@ -975,8 +992,20 @@ export default function (pi: ExtensionAPI) {
             ctx?.ui?.notify?.(`${verb} 一次只看一个文件；用 ${verb} <编号> 指定（先 /turn-diff list 看编号）。`, "info");
             return;
           }
-          const opened = wantView ? await openPatchInCmux(chosen[0]) : await openRenderedInCmux(chosen[0]);
-          ctx?.ui?.notify?.(opened.message, opened.ok ? "info" : "error");
+          if (inCmux()) {
+            const opened = wantView ? await openPatchInCmux(chosen[0]) : await openRenderedInCmux(chosen[0]);
+            ctx?.ui?.notify?.(opened.message, opened.ok ? "info" : "error");
+            return;
+          }
+          // 非 cmux 终端（Ghostty 等）：没有面板可开，退化为会话内彩色文本 patch
+          report = { ...report, patch: chosen[0].text, showPatch: true, fullPatch: true };
+          pi.appendEntry(ENTRY_TYPE, report);
+          ctx?.ui?.notify?.(
+            wantRender
+              ? "当前不在 cmux 终端：已退化为会话内文本显示（cmux 里才有 markdown 面板排版）。"
+              : "当前不在 cmux 终端：diff 已在会话里以文本显示（cmux 里可开 diff 面板）。",
+            "info",
+          );
           return;
         }
         report = { ...report, patch: chosen.map((chunk) => chunk.text).join("\n"), showPatch: true, fullPatch: true };

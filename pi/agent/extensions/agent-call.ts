@@ -373,188 +373,6 @@ async function wakeSession(
 	return { ok: false, detail: `等待 ${waitSeconds} 秒后「${name}」仍未注册到 intercom（可检查目标目录是否正确）` };
 }
 
-// ---------------------------------------------------------------------------
-// Orca 通道（2026-12-26 加，迁移 Orca）：消息走 `orca orchestration send`，
-// 目标是 Orca 的终端句柄（term_…）或结构化 chat 的 orcaSessionId。
-// 只实现 `send`（单向）；`ask` 的 question/reply 语义尚未接，仍走 intercom。
-// 仅当本会话跑在 Orca 里（环境里有 ORCA_TERMINAL_HANDLE）才启用。
-// ---------------------------------------------------------------------------
-type OrcaPeer = { address: string; label: string };
-
-/** Orca CLI 可执行：优先 ORCA_CLI_BIN_DIR（Orca 终端里会设），否则 PATH 上的 orca。 */
-function orcaBin(): string {
-	const dir = (process.env.ORCA_CLI_BIN_DIR ?? "").trim();
-	return dir ? join(dir, "orca") : "orca";
-}
-
-async function orcaTerminals(
-	pi: ExtensionAPI,
-	signal?: AbortSignal,
-): Promise<Array<{ handle?: string; title?: string; worktreePath?: string }>> {
-	try {
-		const r = await pi.exec(orcaBin(), ["terminal", "list", "--json"], { signal, timeout: 15_000 });
-		if (r.code !== 0) return [];
-		const d = JSON.parse(r.stdout) as { result?: { terminals?: Array<{ handle?: string; title?: string; worktreePath?: string }> } };
-		return d.result?.terminals ?? [];
-	} catch {
-		return [];
-	}
-}
-
-async function orcaChats(
-	pi: ExtensionAPI,
-	signal?: AbortSignal,
-): Promise<Array<{ orcaSessionId?: string | null; agent?: string; workspace?: string; repo?: string }>> {
-	try {
-		const r = await pi.exec(orcaBin(), ["agent", "list", "--json"], { signal, timeout: 15_000 });
-		if (r.code !== 0) return [];
-		const d = JSON.parse(r.stdout) as {
-			result?: { agents?: Array<{ orcaSessionId?: string | null; agent?: string; workspace?: string; repo?: string }> };
-		};
-		return d.result?.agents ?? [];
-	} catch {
-		return [];
-	}
-}
-
-/** 把名字解析成 Orca 地址：term_ 句柄 / orca_session_id:<id> / 终端标题 / workspace 名。 */
-async function resolveOrcaPeer(
-	pi: ExtensionAPI,
-	name: string,
-	dir: string,
-	signal?: AbortSignal,
-): Promise<OrcaPeer | undefined> {
-	if (/^term_[0-9a-f-]+$/i.test(name)) return { address: name, label: name };
-	if (/^orca_session_id:/.test(name)) return { address: name, label: name };
-	const wantDir = dir ? expandDir(dir) : "";
-	const selfHandle = (process.env.ORCA_TERMINAL_HANDLE ?? "").trim();
-	for (const t of await orcaTerminals(pi, signal)) {
-		const handle = t.handle ?? "";
-		if (!handle) continue;
-		const title = (t.title ?? "").trim();
-		const wt = (t.worktreePath ?? "").trim();
-		const base = wt ? (wt.split("/").filter(Boolean).pop() ?? "") : "";
-		const hit = title === name || base === name || handle === name || (name.length >= 8 && handle.startsWith(`term_${name}`));
-		if (!hit) continue;
-		if (selfHandle && handle === selfHandle) continue; // 不发给自己
-		if (wantDir && wt && wt !== wantDir) continue;
-		return { address: handle, label: `${title || base || handle}（${handle}）` };
-	}
-	for (const a of await orcaChats(pi, signal)) {
-		const id = a.orcaSessionId ?? "";
-		if (!id) continue;
-		if (id === name || (name.length >= 8 && id.startsWith(name)) || a.workspace === name || a.repo === name) {
-			return { address: `orca_session_id:${id}`, label: `${a.workspace ?? a.repo ?? id}` };
-		}
-	}
-	return undefined;
-}
-
-async function sendViaOrca(
-	pi: ExtensionAPI,
-	address: string,
-	message: string,
-	signal?: AbortSignal,
-): Promise<{ ok: boolean; detail: string }> {
-	const firstLine = message.split("\n")[0] ?? "";
-	const subject = firstLine.length > 80 ? `${firstLine.slice(0, 77)}…` : firstLine || "消息";
-	const r = await pi.exec(
-		orcaBin(),
-		["orchestration", "send", "--to", address, "--subject", subject, "--body", message, "--json"],
-		{ signal, timeout: 30_000 },
-	);
-	try {
-		const d = JSON.parse(r.stdout) as {
-			ok?: boolean;
-			error?: string | { message?: string };
-			result?: { messageId?: string; id?: string };
-		};
-		if (r.code === 0 && d.ok !== false) {
-			const id = d.result?.messageId ?? d.result?.id;
-			return { ok: true, detail: `已通过 Orca 投递到 ${address}${id ? `（消息 id ${id}）` : ""}` };
-		}
-		const msg = typeof d.error === "string" ? d.error : (d.error?.message ?? JSON.stringify(d.error ?? {}));
-		return { ok: false, detail: `Orca 发送失败：${msg.slice(0, 200)}` };
-	} catch {
-		return { ok: false, detail: `Orca 发送失败（退出码 ${r.code}）：${(r.stderr || r.stdout).trim().slice(0, 200)}` };
-	}
-}
-
-/** Orca 版 ask：发 `--type question` → 轮询 `orca orchestration check` 等回复。
- *  实测（2026-12-26）：发 question 后对方会收到一条“你有 1 条 orchestration 消息”的提示，
- *  对方跑 check → 读到 → `orca orchestration reply --id <msg>`；回复落地时 subject 变成 `Re: <原 subject>`、
- *  type=status、from=对方地址。所以用带 reqId 的 subject 匹配回复。
- *  注意：check 会取走（消费）收件箱里的消息，并发 ask 会互相抢。*/ 
-async function askViaOrca(
-	pi: ExtensionAPI,
-	address: string,
-	message: string,
-	timeoutMs: number,
-	signal?: AbortSignal,
-): Promise<{ ok: boolean; detail: string; reply?: string }> {
-	const reqId = `ac${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-	const firstLine = message.split("\n")[0] ?? "";
-	const subject = `[${reqId}] ${firstLine.length > 60 ? `${firstLine.slice(0, 57)}…` : firstLine || "问题"}`;
-	const sent = await pi.exec(
-		orcaBin(),
-		["orchestration", "send", "--to", address, "--type", "question", "--subject", subject, "--body", message, "--json"],
-		{ signal, timeout: 30_000 },
-	);
-	try {
-		const d = JSON.parse(sent.stdout) as { ok?: boolean; error?: unknown };
-		if (sent.code !== 0 || d.ok === false) {
-			return { ok: false, detail: `Orca 发送失败：${JSON.stringify(d.error ?? {}).slice(0, 200)}` };
-		}
-	} catch {
-		return { ok: false, detail: `Orca 发送失败（退出码 ${sent.code}）：${(sent.stderr || sent.stdout).trim().slice(0, 200)}` };
-	}
-	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
-		if (signal?.aborted) return { ok: false, detail: "已取消" };
-		await sleep(3_000);
-		const c = await pi.exec(orcaBin(), ["orchestration", "check", "--json"], { signal, timeout: 15_000 });
-		try {
-			const d = JSON.parse(c.stdout) as { result?: { messages?: Array<{ from?: string; subject?: string; body?: string }> } };
-			for (const m of d.result?.messages ?? []) {
-				const subj = String(m.subject ?? "");
-				if ((m.from === address || !m.from) && (subj.includes(reqId) || subj === `Re: ${subject}`)) {
-					return { ok: true, detail: `「${address}」的回复已收到`, reply: String(m.body ?? "") };
-				}
-			}
-		} catch {
-			// 解析失败继续轮询
-		}
-	}
-	return { ok: false, detail: `等待「${address}」回复超时（${Math.round(timeoutMs / 1000)} 秒）` };
-}
-
-/** Orca 版唤醒：`orca agent launch --agent pi --surface terminal --worktree path:<dir>`，
- *  实测（2026-12-26）能拉起一个 pi 终端并返回 handle（term_…），可直接当邮箱地址用。*/
-async function launchOrcaAgent(pi: ExtensionAPI, dir: string, signal?: AbortSignal): Promise<{ ok: boolean; handle?: string; detail: string }> {
-	try {
-		const r = await pi.exec(
-			orcaBin(),
-			["agent", "launch", "--agent", "pi", "--surface", "terminal", "--worktree", `path:${dir}`, "--json"],
-			{ signal, timeout: 60_000 },
-		);
-		const d = JSON.parse(r.stdout) as {
-			ok?: boolean;
-			error?: string | { message?: string };
-			result?: { outcome?: { kind?: string; handle?: string; sessionId?: string } };
-		};
-		if (r.code === 0 && d.ok !== false) {
-			const o = d.result?.outcome ?? {};
-			if (o.handle) return { ok: true, handle: o.handle, detail: `已通过 Orca 启动 pi 终端（${o.handle}）` };
-			if (o.sessionId) return { ok: true, handle: `orca_session_id:${o.sessionId}`, detail: `已通过 Orca 启动 pi 会话（${o.sessionId}）` };
-			return { ok: false, detail: `Orca 已响应但没返回会话句柄：${r.stdout.slice(0, 160)}` };
-		}
-		const msg = typeof d.error === "string" ? d.error : (d.error?.message ?? JSON.stringify(d.error ?? {}));
-		return { ok: false, detail: `Orca 启动失败：${msg.slice(0, 200)}` };
-	} catch {
-		return { ok: false, detail: "Orca 启动失败（解析响应出错或命令超时）" };
-	}
-}
-
 export default function agentCallExtension(pi: ExtensionAPI) {
 	// ---------------------------------------------------------------------------
 	// Outbox 通道：send 模式以「本会话」身份发送（pi-intercom 扩展 API）
@@ -689,12 +507,6 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			mode: Type.Optional(
 				StringEnum(["ask", "send"] as const, { description: "ask=阻塞等回复（默认）；send=仅通知、以本会话身份发送" }),
 			),
-			transport: Type.Optional(
-				StringEnum(["auto", "intercom", "orca"] as const, {
-					description:
-						"传输通道：auto（默认，跑在 Orca 里且 mode=send 时优先走 `orca orchestration send`）/ intercom / orca。ask 仍走 intercom（Orca 的 question/reply 语义尚未接入）。",
-				}),
-			),
 			timeout_ms: Type.Optional(
 				Type.Number({ description: `ask 等待回复的超时毫秒数（默认 ${DEFAULT_TIMEOUT_MS}）`, minimum: 10_000, maximum: 1_800_000 }),
 			),
@@ -704,10 +516,6 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			const message = String(params.message ?? "").trim();
 			const dir = typeof params.dir === "string" ? params.dir.trim() : "";
 			const mode = (params.mode === "send" ? "send" : "ask") as "ask" | "send";
-			const transport = (params.transport === "intercom" || params.transport === "orca" ? params.transport : "auto") as
-				| "auto"
-				| "intercom"
-				| "orca";
 			const timeoutMs = Math.min(Math.max(Number(params.timeout_ms ?? DEFAULT_TIMEOUT_MS), 10_000), 1_800_000);
 
 			if (!NAME_RE.test(name)) {
@@ -731,39 +539,6 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 				} else {
 					const denial = checkCallPermissionByName(name);
 					if (denial) return { content: [{ type: "text", text: `❌ ${denial}` }] };
-				}
-				if (transport !== "intercom" && process.env.ORCA_TERMINAL_HANDLE) {
-					let peer = await resolveOrcaPeer(pi, name, dir, signal);
-					if (!peer && dir) {
-						onUpdate?.({ content: [{ type: "text", text: `「${name}」不在 Orca 里，正在用 Orca 启动 pi 终端…` }] });
-						const launched = await launchOrcaAgent(pi, dir, signal);
-						if (launched.ok && launched.handle) {
-							peer = { address: launched.handle, label: launched.handle };
-						} else if (transport === "orca") {
-							return { content: [{ type: "text", text: `❌ 无法联系「${name}」：${launched.detail}` }] };
-						}
-					}
-					if (peer) {
-						if (mode === "send") {
-							const sent = await sendViaOrca(pi, peer.address, message, signal);
-							return { content: [{ type: "text", text: sent.ok ? `✅ ${sent.detail}` : `❌ ${sent.detail}` }] };
-						}
-						const asked = await askViaOrca(pi, peer.address, message, timeoutMs, signal);
-						if (!asked.ok) return { content: [{ type: "text", text: `❌ ${asked.detail}` }] };
-						const lines = [`✅ ${asked.detail}`];
-						if (asked.reply) lines.push("", `「${name}」的回复：`, asked.reply);
-						return { content: [{ type: "text", text: lines.join("\n") }] };
-					}
-					if (transport === "orca") {
-						return {
-							content: [
-								{
-									type: "text",
-									text: `❌ Orca 里没找到「${name}」对应的会话。可先 \`orca terminal list --json\` 看句柄，或把名字写成 term_句柄 / orca_session_id:<id> / 终端标题 / workspace 名。`,
-								},
-							],
-						};
-					}
 				}
 				if (!found) {
 					if (!dir) {

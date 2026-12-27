@@ -149,11 +149,12 @@ def scan_all() -> dict[str, dict]:
     for agent, _ in rows:
         if agent in agents:
             continue
+        projects = mod._sweep_projects(agent, rows)
         agents[agent] = {
             "dir": str(Path.home() / "Developer" / agent),
-            "dirty": mod.dirty_repos(agent, rows),
-            "unpublished": mod.unpublished_repos(agent, rows),
-            "worktrees": mod.stale_worktrees(agent, rows),
+            "dirty": mod.dirty_repos(projects),
+            "unpublished": mod.unpublished_repos(projects),
+            "worktrees": mod.stale_worktrees(projects),
         }
     return {a: v for a, v in agents.items() if v["dirty"] or v["unpublished"] or v["worktrees"]}
 
@@ -196,7 +197,7 @@ def dispatch(agent: str, info: dict, state: dict) -> None:
     import hashlib
 
     if (STATE_DIR / "periodic-check-no-dispatch").exists():
-        return  # 派发已停用（2026-12-26 迁移 Orca：由 Orca automation「全队仓库巡检」接管）
+        return  # 手动停用开关（2026-12-27 起正常派发；放这个文件即暂停自动起会话）
     sig_hash = hashlib.sha256(sig.encode()).hexdigest()[:16]
     sent = state.setdefault("notified", {})
     last = sent.get(agent)
@@ -235,11 +236,12 @@ def main() -> int:
         for agent, _ in rows:
             agents.setdefault(agent, None)
         for agent in agents:
+            projects = mod._sweep_projects(agent, rows)
             info = {
                 "dir": str(HOME / "Developer" / agent),
-                "dirty": mod.dirty_repos(agent, rows),
-                "unpublished": mod.unpublished_repos(agent, rows),
-                "worktrees": mod.stale_worktrees(agent, rows),
+                "dirty": mod.dirty_repos(projects),
+                "unpublished": mod.unpublished_repos(projects),
+                "worktrees": mod.stale_worktrees(projects),
             }
             if info["dirty"] or info["unpublished"] or info["worktrees"]:
                 print(build_message(agent, info))

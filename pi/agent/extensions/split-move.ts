@@ -29,6 +29,17 @@ const execFileAsync = promisify(execFile);
 const SCRIPT = join(homedir(), ".pi", "agent", "patch", "split-move", "move.sh");
 const DIRECTIONS = ["right", "left", "up", "down"];
 
+/** 当前会话是否跑在 cmux 里（cmux 注入 CMUX_* 环境变量；Ghostty 等其它终端没有）。 */
+function inCmux(): boolean {
+  return Boolean(
+    process.env.CMUX_WORKSPACE_ID ||
+      process.env.CMUX_SURFACE_ID ||
+      process.env.CMUX_PANEL_ID ||
+      process.env.CMUX_SOCKET ||
+      process.env.CMUX_SOCKET_PATH,
+  );
+}
+
 const USAGE = [
   "/split-move                       当前 tab 搬到右边（默认方向，焦点跟随）",
   "/split-move left                  搬到左边（up / down 同理）",
@@ -74,6 +85,14 @@ export default function (pi: ExtensionAPI) {
 
       if (tokens.includes("-h") || tokens.includes("--help")) {
         ctx?.ui?.notify?.(USAGE, "info");
+        return;
+      }
+
+      if (!inCmux()) {
+        ctx?.ui?.notify?.(
+          "/split-move 只在 cmux 里可用（它是 cmux 的分屏控制接口）。当前终端不是 cmux：Ghostty 请用自身的分屏快捷键（默认 Cmd+D 向右、Cmd+Shift+D 向下）。",
+          "info",
+        );
         return;
       }
 
