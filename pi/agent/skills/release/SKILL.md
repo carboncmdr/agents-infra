@@ -150,6 +150,8 @@ description: "打 tag 发布版本：读取版本号与 CHANGELOG，打带注释
 
 ## 注意
 
+- **`gh` 命令必须显式带 `-R <owner>/<repo>`（fork 双 remote 坑，2026-12-27 实测）**：仓库同时有 `origin` 与 `upstream` 时 `gh` 不按 origin 解析——cmux 里 `gh release view <tag>` 被解析到上游 `manaflow-ai/cmux` 返回 not found，差点把已存在的 Release 判成没发。凡 `gh release view/create/edit/upload`、`gh run list`、`gh api` 一律带 `-R`。
+
 - 本 skill 一次性完成「打 tag + 推送 + 发 Release」；不负责 commit 工作区改动（那是 `/commit` 的职责）。
 - tag 必为 annotated（`-a`），message 取自 CHANGELOG；不用 lightweight tag。
 - GitHub Release 对外内容（Release title / notes、tag message）统一全英文；CHANGELOG 是中文时翻译后使用，不回写源文件。
