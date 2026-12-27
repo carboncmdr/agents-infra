@@ -166,3 +166,8 @@ fork 项目最常见的两类法律事故：
 - cmux v0.65.2.2-r40 发布（PR #179 `feat(cli): add split-move subcommand`、PR #180 bump）：`cmux split-move` 成为 cmux 原生子命令（语义照搬原 `move.sh`：默认 right、`--surface` / `--workspace` / `--focus` / `--dry-run`、退出码 2/3/4/5）。
 - 本机 pi 侧清理：`~/.pi/agent/patch/split-move/move.sh` 与 `extensions/split-move.ts.disabled` 移入 `patch/_retired/split-move/`；`docs/operations/tools.md` 口径改为「cmux 原生子命令」。
 - 本机 `/Applications/cmux.app` 需升级到 r40 才能用该子命令（安装升级由用户执行）。
+
+## 2026-12-27 发版顺序：先 build + unit-test 通过再 Release
+
+- **用户立规**：发版顺序应为「tag → 构建与测试全绿 → Release」。cmux r40 打 tag 后 build-macos / unit-tests 还在排队、`gh release view` 查无此 Release，就被汇报成「已发版」——顺序错了。
+- 已改：`skills/release/SKILL.md` 第 6.5 步「CI 门禁」（构建与测试 workflow 全部 success 之后才建 Release；workflow 自动建 Release 的项目其创建条件必须同时覆盖构建与测试；未全绿时汇报只能说「tag 已推、CI 进行中」）；`docs/workflows/release.md` 加同名一节；`AGENTS.md`「提交、发版与 CHANGELOG」加一条。
