@@ -147,3 +147,10 @@ fork 项目最常见的两类法律事故：
 - 已做：`state/agents-guard/policy.json` → `"immutable": false`；`chflags -R nouchg ~/.agents`；LaunchAgent `com.carboncmdr.agents-dir-guard` bootout 且 plist 移入 `patch/_retired/agents-dir-guard.plist.disabled`；pi 扩展 `extensions/agents-dir-guard.ts` → `agents-dir-guard.ts.disabled`；`AGENTS.md` 对应节删除，`docs/operations/safety.md` 该节加退役说明。
 - 保留：`patch/agents-dir-guard/` 的脚本与快照仍在本机，需要时可 `install.sh` 重新装回、把 `immutable` 改回 `true`。
 - 注意：`~/.agents/` 从此是**普通可写目录**，其下内容不再受内核级保护；原先「只允许 cmux / ghostty / pi / orca 写入」的约束作废。
+
+## 2026-12-27 回退：弃用 Orca，回到 Ghostty + cmux
+
+- **用户决定**：工作流改回原来的模式、不再使用 Orca（后续自行卸载）；基础设施镜像保持/回到 Ghostty + cmux；**工作流完全与 cmux 解耦**——所有功能在 Ghostty 与 cmux 里都能正常运行，cmux 的定位是「Ghostty + 视觉呈现辅助工具」。
+- 已做（本机）：`com.xhq.orca-config-watch` LaunchAgent 已 bootout、plist 移入 `patch/_retired/`；`patch/orca-config/` 与 `state/orca-config/` 归档到 `patch/_retired/`；`extensions/orca-agent-status.ts` / `orca-prefill.ts` / `orca-titlebar-spinner.ts` 改名 `.disabled`；`agent-call.ts` 的 Orca 通道整段移除（含 `transport` 参数，回归纯 intercom）；`state/periodic-check-no-dispatch` 移除 → 每小时全队仓库巡检恢复由 launchd 直起 `pi --approve -p` 派发（顺带修好 `periodic-check.py` 调 `dirty_repos` / `unpublished_repos` / `stale_worktrees` 的参数：改用 `_sweep_projects()` 取仓库清单）；`agents-infra` 的 PR #414（会把 `apps/` 的 ghostty / cmux 镜像删掉）已关闭，main 上的 `apps/` 仍为 ghostty + cmux。
+- cmux 解耦：`turn-diff.ts` 的 `view` / `render` 增加终端能力探测（`inCmux()`，看 `CMUX_*` 环境变量）——cmux 里开面板，其它终端退化为会话内彩色文本 patch；`split-move.ts` 在非 cmux 终端提示改用 Ghostty 自身分屏快捷键。
+- 待办（用户卸载 Orca 后）：`~/.agents/skills/orca-*`、`~/Library/Application Support/orca`、`~/orca` 等数据可清理；`~/orca/workspaces` 下的 worktree 如需保留要先搬成普通 worktree。

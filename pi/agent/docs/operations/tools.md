@@ -22,28 +22,28 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 - **随时可手工复核**：`node ~/.pi/agent/patch/ts-syntax-check/check.mjs [目录…]`（无参数时查全局扩展目录 + 当前项目 `.pi/extensions`）。**成批同步 / 复制扩展代码之后（例如对齐 agents-infra 开源镜像）必跑一次**——手工复制不过守卫，只有事后核对能兜住。
 - **逃生门**：建 `~/.pi/agent/state/ts-syntax-guard-off` 可临时停用守卫，仅用于「解析器本身误报」这种极端情况；正常改代码永远不需要——解析器错了就该改代码，因为 pi 用的就是同一个解析器。
 
-### 工作环境：Orca 优先，VSCode / Orca / 终端 退役（2026-12-26 改写）
 
-团队日常环境是 **Orca**（ADE，`/Applications/Orca.app`）；VSCode（2026-11-09 退役）、cmux（自建终端）、Ghostty（终端）均已退役，**不要再让用户去开它们的窗口**。
+### 工作环境：Ghostty + cmux（2026-12-27 用户立；VSCode 退役）
 
-- **一律先想 Orca**：跑命令、看 diff、看渲染效果（Markdown / 图片 / PDF）、开浏览器预览、看 agent 状态，都先在 **Orca** 里完成（`orca` CLI 可脚本控制：worktree / terminal / browser / skills / automations）。
-- **禁止主动启动或驱动 VSCode / Orca / 终端**：不执行 `code` / `codef` / `open -a` 打开这些应用；要用户「自己看一眼」时给的是 **Orca 里的操作路径**。
-- Ghostty 的配置镜像与 `ghostty-watch` 巡检已从基础设施移除；`cmux` 同理（`agents-infra/apps/` 的配置镜像下线）。
+团队日常环境是 **Ghostty**（终端）与 **cmux**（跑 agent 面板的终端）。cmux 的定位是「**Ghostty + 视觉呈现辅助工具**」——两者底层都是 Ghostty，cmux 额外提供 diff 面板 / markdown 面板 / 分屏控制（`cmux` CLI）等视觉呈现能力。VSCode 已退役（2026-11-09 用户立），**不要让用户去开 VSCode 窗口**。
 
-> 完整细则：`~/.pi/agent/docs/operations/tools.md`（「工作环境：Orca 优先」节）。工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。
+- **工作流与终端解耦**：全部工作流功能在 Ghostty 与 cmux 里都能正常运行；cmux 专有的视觉呈现按终端能力自动降级（`/turn-diff view|render` 在 cmux 里开面板、在 Ghostty 里退化为会话内彩色文本 patch；`/split-move` 只在 cmux 里可用）。
+- **禁止主动启动或驱动 VSCode**：不执行 `code` / `codef` / `open -a` 打开 VSCode；要用户「自己看一眼」时给 `Ghostty / cmux` 里的操作路径。
+- **配置镜像**：`~/.config/ghostty/config` 与 `~/.config/cmux/*` 的镜像在 `agents-infra/apps/`（权威源是 `~/.config/…`；改完跑 `apps/publish.sh` 收集、`apps/check.sh` 校验）。
+- **Orca 已弃用（2026-12-27 用户决定）**：不再使用 Orca；Orca 专用扩展（`orca-agent-status` / `orca-prefill` / `orca-titlebar-spinner`）已改名 `.disabled`、`agent_call` 的 Orca 通道已移除，待用户卸载 Orca。
 
-### 定时任务：launchd 管机械巡检，Orca automations 管要 agent 判断的（2026-12-26 加，迁移 Orca 第 5 阶段）
+> 工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。
 
-| 任务 | 类型 | 现在谁跑 |
+### 定时任务：一律 launchd（2026-12-27 恢复；Orca automations 弃用）
+
+| 任务 | 类型 | 谁跑 |
 | --- | --- | --- |
-| `com.carboncmdr.write-permission-guard` | 内核级 uchg 巡检（只读项目） | launchd（保留） |
-| `com.xhq.macmini-watch`（60s） | macmini 在线/负载 | launchd（保留） |
-| `com.xhq.mirror-check` / `mirror-verify` | agents-infra 镜像一致性 / 日校 | launchd（保留） |
-| `com.xhq.ghostty-watch` / `pi-watch` | 终端配置 / pi 进程监听 | launchd（保留；cmux→Orca 后 ghostty-watch 可再评估退役） |
-| `com.xhq.kit-gdsdxy-watch` | 求职线岗位监听 | launchd（保留） |
-| `com.xhq.pi-periodic-check`（每小时） | 会话保留 90 天 + 全队仓库巡检 + **起一次性 pi 会话自动处理** | 过渡期：launchd 仍在跑；派发部分由下面的 Orca automation 接管后停掉 |
-| **Orca automation「全队仓库巡检」**（每小时） | 带 `--precheck` | **Orca**：precheck `patch/periodic-check/precheck.sh` 只在「有仓库主工作区不干净」时 exit 0，Orca 才起 pi 会话处理；干净则 `skipped_precheck`，不烧 token |
+| `com.carboncmdr.write-permission-guard` | 内核级 uchg 巡检（只读项目） | launchd |
+| `com.xhq.macmini-watch`（60s） | macmini 在线/负载 | launchd |
+| `com.xhq.mirror-check` / `mirror-verify` | agents-infra 镜像一致性 / 日校 | launchd |
+| `com.xhq.ghostty-watch` / `pi-watch` | 终端配置 / pi 进程监听 | launchd |
+| `com.xhq.kit-gdsdxy-watch` | 求职线岗位监听 | launchd |
+| `com.xhq.pi-periodic-check`（每小时） | 会话保留 90 天 + 全队仓库巡检 + **起一次性 pi 会话自动处理** | launchd（`patch/periodic-check/periodic-check.py` 用 `subprocess` 直起 `pi --approve -p`） |
 
-- **分界**：不需要判断的（uchg 巡检、镜像校验、进程监听、端口探测）留 launchd——它们就是几毫秒的 shell/Python，起一个 agent 反而贵。**需要「看情况决定怎么做」的**才用 `orca automations`（cron/RRULE + precheck + session + 跑完汇报到 chat）。
-- **precheck 语义**：exit 0 才跑 agent，非 0/超时都跳过，跳过记在 `orca automations runs`；`orca automations run <id>` 手动跑会**绕过** precheck（用来测）。
-- 手动跑一次：`orca automations run 8244e74b-41f2-4408-b9ed-0af41e58e4e3 --json`；看历史：`orca automations runs --id <id> --json`。
+- **分界**：不需要判断的（uchg 巡检、镜像校验、进程监听、端口探测）是毫秒级 shell / Python；需要「看情况决定怎么做」的由 `pi-periodic-check` 起一次性 pi 会话处理。
+- 临时停派发：`touch ~/.pi/agent/state/periodic-check-no-dispatch`（2026-12-27 已移除该标记，派发恢复）。

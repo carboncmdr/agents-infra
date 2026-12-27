@@ -108,7 +108,6 @@ AI 对 git 暂存区（staging area / index）**自主能做的只有只读查�
 ## 待办（TODO）管理：项目根 TODO.md 与 TODO-archive.md + 备忘录 MEMO.md
 
 - 「待办 / 下一步 / 计划以后做」只写项目根 `TODO.md`（活跃，只放 `[ ]`），处理完移入 `TODO-archive.md`，超低频备忘写 `MEMO.md`；禁止写到 skill 正文、CHANGELOG、代码注释等其它地方。
-- **在途状态用 Orca、长期台账用 TODO（2026-12-26 迁移 Orca）**：「这件事现在做到哪」写 Orca 工作区卡片：`orca worktree set --worktree path:<dir> --comment "…" --workspace-status in-progress|in-review|completed`（`orca worktree show` 读回）；多 worker 并行且需要完成跟踪时用 `orca orchestration` 的 Run/Task/Dispatch。`TODO.md` 仍只装「还没做、打算以后做」，**两边不放同一事项**。
 - 每条必须有唯一编号 `**T11**`（项目内递增、永不复用）与时间戳 `（记录：YYYY-MM-DD HH:MM）`；分四级紧急度（🔴 / 🟠 / 🟡 / 🟢），颜色只标 `##` 分节标题。
 - 与 GitHub Issue 不重复：同一事项只在一处在途，转到 Issue 后 TODO 条目归档标「已转移」。
 - 个人隐私类待办分流 `TODO.local.md` / `TODO-archive.local.md`（已 gitignore）。
@@ -217,15 +216,16 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 
 > 完整细则：`~/.pi/agent/docs/operations/workspace.md`（「运行版本与开发版本隔离（禁止 npm link / 本地直跑开发源码）」节）。
 
-### 工作环境：Orca 优先，VSCode / cmux / Ghostty 退役（2026-12-26 改写）
+### 工作环境：Ghostty + cmux（2026-12-27 用户立；VSCode 退役）
 
-团队日常环境是 **Orca**（ADE，`/Applications/Orca.app`）；VSCode（2026-11-09 退役）、cmux（自建终端）、Ghostty（终端）均已退役，**不要再让用户去开它们的窗口**。
+团队日常环境是 **Ghostty**（终端）与 **cmux**（跑 agent 面板的终端）。cmux 的定位是「**Ghostty + 视觉呈现辅助工具**」——两者底层都是 Ghostty，cmux 额外提供 diff 面板 / markdown 面板 / 分屏控制（`cmux` CLI）等视觉呈现能力。VSCode 已退役（2026-11-09 用户立），**不要让用户去开 VSCode 窗口**。
 
-- **一律先想 Orca**：跑命令、看 diff、看渲染效果（Markdown / 图片 / PDF）、开浏览器预览、看 agent 状态，都先在 **Orca** 里完成（`orca` CLI 可脚本控制：worktree / terminal / browser / skills / automations）。
-- **禁止主动启动或驱动 VSCode / cmux / Ghostty**：不执行 `code` / `codef` / `open -a` 打开这些应用；要用户「自己看一眼」时给的是 **Orca 里的操作路径**。
-- Ghostty 的配置镜像与 `ghostty-watch` 巡检已从基础设施移除；`cmux` 同理（`agents-infra/apps/` 的配置镜像下线）。
+- **工作流与终端解耦**：全部工作流功能在 Ghostty 与 cmux 里都能正常运行。cmux 专有的视觉呈现按终端能力自动降级（例如 `/turn-diff view|render` 在 cmux 里开面板、在 Ghostty 里退化为会话内彩色文本 patch；`/split-move` 只在 cmux 里可用）——**不允许出现「没有 cmux 就报错停摆」的功能**。
+- **禁止主动启动或驱动 VSCode**：不执行 `code .` / `code <文件>` / `code --install-extension` / `code --folder-uri` / `codef`（全屏打开 VSCode 的 CLI），不用 `open` 开 VSCode 窗口。要用户「自己看一眼」时，给的是 **Ghostty / cmux 里的操作路径**；说「你在 VSCode 里确认一下」属违规。
+- **配置镜像**：`~/.config/ghostty/config` 与 `~/.config/cmux/*` 的镜像在 `agents-infra/apps/`（权威源是 `~/.config/…`，改完设置跑 `apps/publish.sh` 收集、`apps/check.sh` 校验）。
+- **Orca 已弃用（2026-12-27 用户决定，后续卸载）**：不再使用 Orca，工作流不依赖它（Orca 相关扩展已停用、定时巡检派发已恢复为 launchd 直起 pi 会话）。
 
-> 完整细则：`~/.pi/agent/docs/operations/tools.md`（「工作环境：Orca 优先」节）。工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。
+> 完整细则：`~/.pi/agent/docs/operations/tools.md`（「工作环境：Ghostty + cmux」节）。工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。
 
 ### 本机屏幕焦点禁止抢夺（未经授权禁止；取得当次授权可执行；钩子已硬拦截）
 
@@ -301,7 +301,7 @@ KeePass 数据库（`*.kdbx`）与密钥文件（`~/Key/` 下）**丢了就回�
 
 - **重活默认分流到 macmini（2026-11-03 用户立，工具强制）**：本机是用户**此刻正在用**的 MacBook Air（8 核 / 8GB），macmini 是 12 核 x64 / 32GB 的算力机；**macmini 是临时算力，像 worktree：用前按需推（`patch/macmini-mirror/push.py`）、用完清理（`clean.py`），不再常驻同步**（2026-12-23 用户定）；项目代码走 GitHub、各自 clone（2026-11-05 起 `~/Developer` 不再同步）。**每条指令先判断一次「里面的重活要不要放 macmini」**：预计占本机 CPU / 内存十几秒以上的编译、构建、测试套件、音视频转码、批量渲染、数据回测、大文件扫描 / 大下载，一律用 `macmini_run` 工具在远端跑（长任务传 `background:true`、之后 tail 日志取结果），不要在本机硬扛；几秒内结束的短命令、需要 GUI / cmux / osascript / 焦点 / 剪贴板、需要 arm64 产物或本机 `node_modules`、git 写与 gh 发版、操作未镜像路径（`~/Downloads`、`/Volumes`、`~/Library` 等）的留本机。判断标准是**用户的本机要流畅**，不是「尽量多用远端」。判定细则、远端工具链实况与常见重活跑法见 skill `macmini-use`；配套工具强制见 `~/.pi/agent/extensions/macmini-use/`（每轮注入分流判断 + 拦重型本机命令，逃生门 `# AI_LOCAL_OK: <理由>`；macmini 上不生效）。**用 macmini 时 pi 输入框下方会亮一行「🖥  当前使用的是 macmini」（前台调用 / `/macmini …` / `ssh mac-mini …` / `background:true` 的后台任务），用完自动撤——亮着就代表那个时刻确实在占用远端算力（2026-11-04 用户立）。**
 - **夜间禁时段（2026-12-07 用户立、2026-12-14 改为 01:00–08:00，工具强制）**：**北京时间 01:00 – 08:00 禁止使用 macmini**。此间不发起任何新的 macmini 操作——`macmini_run`（同步 / 后台）、`macmini_status`、`ssh mac-mini …`、本地 `macmini` CLI 一律拦下；本轮的活在本机做，几秒级命令照常，重活延后到 08:00 之后或先问用户（不要为了腾本机内存去绕守卫）。**唯一放行**：收尾禁时段前已经跑起来的远端后台任务——`tail` / `cat` / `grep` `/tmp/macmini-jobs/*.log`、`pgrep` 探进程、`tmux kill-session -t pi-mm-*` 停任务（否则夜里任务一旦要停就停不掉）。这条规则没有 AI 端逃生门：夜间确实要用 macmini，只能由用户本人手敲 `/macmini` 或自己在终端操作（AI 不得用任何标记绕过）。判定纯函数在 `~/.pi/agent/extensions/macmini-use/nightgate.ts`、接线在 `index.ts`；夜间时每轮分流判断与内存压力提醒同步改口「本机做或延后」，不再建议搬 macmini。边界：用户手敲 `/macmini` 是用户本人的操作，照常执行并提示当前处于禁时段（守卫管的是 AI 自主使用）。
-- **保护本机终端进程：内存压力是独立判据，任务中途也要随时判断、随时迁移（2026-12-06 用户立，工具强制）**：分流不只为了「跑得快」，更是为了**别让 macOS 的 Jetsam 把 Orca / 终端进程当内存压力源杀掉**（上周真实发生）。两条硬要求——① **随时判断**：不只在任务开头，**任务进行中**也持续看本机内存压力与负载；② **中途迁移**：压力升到「重」就**立刻**停掉本机的吃内存任务（后台任务 `background_stop` / 前台进程 `kill`）并用 `macmini_run` 重跑——能断点续跑就续，不能就整段搬，**不等当前任务跑完**。
+- **保护本机终端进程：内存压力是独立判据，任务中途也要随时判断、随时迁移（2026-12-06 用户立，工具强制）**：分流不只为了「跑得快」，更是为了**别让 macOS 的 Jetsam 把 cmux / Ghostty 终端进程当内存压力源杀掉**（上周真实发生）。两条硬要求——① **随时判断**：不只在任务开头，**任务进行中**也持续看本机内存压力与负载；② **中途迁移**：压力升到「重」就**立刻**停掉本机的吃内存任务（后台任务 `background_stop` / 前台进程 `kill`）并用 `macmini_run` 重跑——能断点续跑就续，不能就整段搬，**不等当前任务跑完**。
 
 > 完整细则：`~/.pi/agent/docs/operations/machine.md`（「跨机协作：macmini 按需会话（2026-11-12 用户改写：不再保留常驻会话）」节）。
 

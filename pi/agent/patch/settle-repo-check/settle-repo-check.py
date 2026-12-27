@@ -343,8 +343,8 @@ def stale_worktrees(projects):
             if c2 != 0 or st.strip():
                 continue  # 不干净 / 读不到：不是「用完的」worktree
             rec = {"repo": proj, "path": path, "branch": branch}
-            # Orca 建的 worktree 在 ~/orca/workspaces/<事项>，目录名不以仓库名开头（不进 worktrees.jsonl）→
-            # 打两个标记，让收尾巡检能提示「命名不合规 / 无 pi 会话所有权（多半是 Orca 建的）」。
+            # 外部工具建的 worktree（如 ADE 的 workspace 目录），目录名不以仓库名开头（不进 worktrees.jsonl）→
+            # 打两个标记，让收尾巡检能提示「命名不合规 / 无 pi 会话所有权（多半是外部工具建的）」。
             if not os.path.basename(_norm_path(path)).startswith(proj):
                 rec["name_warn"] = True
             owner = owners.get(_norm_path(path))
