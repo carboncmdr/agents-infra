@@ -3,9 +3,9 @@
  *
  * 背景（2026-10-09 用户立规，全局 ~/.pi/agent/AGENTS.md「会话间协作」节）：等待其它
  * 智能体回复时，会话容易被误认为「任务已全部完成」——用户实测差点关掉会话。规则：
- * 还有后台活动时，界面上要能提醒用户别关会话（文案：「background tasks still running,
- * please wait!」；2026-12-04 起状态栏文案统一英文，改英文前是「还有后台进程在运行中，请稍等」；
- * 2026-12-10 用户要求句尾加感叹号）。
+ * 还有后台活动时，界面上要能提醒用户别关会话（文案：「Background tasks running: N.
+ * Please wait!」——首字母大写、带运行中任务数；2026-12-04 起状态栏文案统一英文；
+ * 2026-12-27 用户要求首字母大写并写明有几个任务在运行）。
  *
  * ## 2026-10-11 重做（用户反馈后的第三版行为）
  *
@@ -80,8 +80,8 @@ const ACTIVITY_EVENT = "agent-wait-banner:activity";
 /**
  * 提醒文案（状态栏统一英文，2026-12-04 用户立）。
  * 2026-12-04 用户再立：不再用红方块 emoji 填充（太占半行空间），改为红色字体。
+ * 2026-12-27 用户立：首字母大写、写明运行中的任务数、简洁（`Background task(s) running: N. Please wait!`）。
  */
-const BANNER_TEXT = "background tasks still running, please wait!";
 /**
  * send 类委派窗口的最长保留时间：超过仍未收到回信就自动撤销。
  * 目的（2026-10-12 用户定调）：没有真实待办时提醒不应存在——fire-and-forget 委派
@@ -143,8 +143,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 * 与 pendingSends 的区别：这是「调用已经返回、但对方还没回」的状态（2026-12-16）。
 	 */
 	const pendingLateWaits = new Map<string, { peer: string; since: number }>();
-	/** 外部上报的活跃活动来源（source 集合）。 */
-	const activeSources = new Set<string>();
+	/** 外部上报的活跃活动来源 → 该来源的运行中任务数（未提供 count 时按 1 计）。 */
+	const activeSources = new Map<string, number>();
 	/** agent 是否在干活（agent_start..agent_settled 之间）。 */
 	let busy = false;
 	/** 最近一次事件里的 ctx（供事件总线回调与兜底轮询使用）。 */
@@ -153,16 +153,27 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	const hasActivity = (): boolean =>
 		pendingSends.size > 0 || pendingAsks.size > 0 || pendingLateWaits.size > 0 || activeSources.size > 0;
 
+	/** 运行中的后台任务数：外部上报的计数 + 未回信的 send 委派 + 阻塞中的 ask。 */
+	const runningTaskCount = (): number => {
+		let count = pendingSends.size + pendingAsks.size;
+		for (const n of activeSources.values()) count += n;
+		return count;
+	};
+
 	/**
-	 * 状态行文案：有具名等待对象（ask 超时后仍在等回信）时点名，其余情况用通用文案；
-	 * 若具名对象之外还有别的活动，追加 ` + background tasks`，两者都不遗漏。
+	 * 状态行文案：写明运行中的任务数（首字母大写、简洁）；
+	 * 有具名等待对象（ask 超时后仍在等回信）时点名并附上任务数。
 	 */
 	const bannerText = (): string => {
+		const count = runningTaskCount();
 		const peers = [...new Set([...pendingLateWaits.values()].map((entry) => entry.peer))];
-		if (peers.length === 0) return BANNER_TEXT;
-		const named = `waiting for ${peers.join(", ")} response...`;
-		const otherActivity = pendingSends.size > 0 || pendingAsks.size > 0 || activeSources.size > 0;
-		return otherActivity ? `${named} + background tasks` : named;
+		if (peers.length === 0) {
+			return count === 1
+				? "Background task running: 1. Please wait!"
+				: `Background tasks running: ${count}. Please wait!`;
+		}
+		const named = `Waiting for ${peers.join(", ")} response...`;
+		return count > 0 ? `${named} (+${count} background ${count === 1 ? "task" : "tasks"})` : named;
 	};
 
 	// 渲染 footer 状态：还有活动且会话静止 → 显示（主题红色字体）；否则清除（防御性：失败不抛）。
@@ -401,10 +412,14 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	// ---- 外部活动上报（项目扩展的后台任务等） ----
 	pi.events.on(ACTIVITY_EVENT, (data: unknown) => {
 		try {
-			const d = data as { source?: unknown; active?: unknown };
+			const d = data as { source?: unknown; active?: unknown; count?: unknown };
 			if (typeof d?.source !== "string" || !d.source || typeof d.active !== "boolean") return;
-			if (d.active) activeSources.add(d.source);
-			else activeSources.delete(d.source);
+			if (d.active) {
+				const n = typeof d.count === "number" && Number.isFinite(d.count) ? Math.floor(d.count) : 1;
+				activeSources.set(d.source, Math.max(1, n));
+			} else {
+				activeSources.delete(d.source);
+			}
 			refresh();
 		} catch {
 			// 防御性放行

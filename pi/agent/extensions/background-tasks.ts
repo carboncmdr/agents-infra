@@ -32,7 +32,7 @@
  *
  * 与全局 agent-wait-banner 扩展联动：后台任务运行期间通过 pi.events 发
  * `agent-wait-banner:activity`（`{ source: "background-tasks", active }`），
- * 会话界面 footer 以红色字体显示 `background tasks still running, please wait!`；
+ * 会话界面 footer 以红色字体显示 `Background task(s) running: N. Please wait!`；
  * 全部任务结束即撤。
  */
 import { execFileSync } from "node:child_process";
@@ -212,15 +212,15 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 
 	// ---- 与全局 agent-wait-banner 扩展联动 ----
 	// 后台任务运行期间，会话界面（footer 状态行）显示
-	// `background tasks still running, please wait!`（红色字体；状态栏文案统一英文），
-	// 避免用户误以为会话已空闲而关掉窗口。
-	// 协议：pi.events 事件 `agent-wait-banner:activity`，载荷 { source, active }。
+	// `Background task(s) running: N. Please wait!`（红色字体；状态栏文案统一英文；
+	// N 为运行中的任务数），避免用户误以为会话已空闲而关掉窗口。
+	// 协议：pi.events 事件 `agent-wait-banner:activity`，载荷 { source, active, count }。
 	const ACTIVITY_EVENT = "agent-wait-banner:activity";
 	const ACTIVITY_SOURCE = "background-tasks";
 	let runningCount = 0;
 	const publishActivity = (active: boolean): void => {
 		try {
-			pi.events.emit(ACTIVITY_EVENT, { source: ACTIVITY_SOURCE, active });
+			pi.events.emit(ACTIVITY_EVENT, { source: ACTIVITY_SOURCE, active, count: runningCount });
 		} catch {
 			// 事件总线不可用时忽略（提醒是增强项，不影响任务本身）
 		}
@@ -229,7 +229,8 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 		if (!task.counted) return;
 		task.counted = false;
 		runningCount = Math.max(0, runningCount - 1);
-		if (runningCount === 0) publishActivity(false);
+		// 每减一个都重发一次（带最新计数）——多任务同时跑时数字要实时变小
+		publishActivity(runningCount > 0);
 	};
 
 	/** 会话工作目录（日志与命令都以它为基准；取不到时退到进程 cwd）。 */
