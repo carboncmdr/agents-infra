@@ -4,7 +4,7 @@
  * Modeled on Codex CLI `/goal` (codex-rs/ext/goal):
  *   - one goal per session, persisted to disk and restored on resume
  *   - `/goal <objective>` sets it, `/goal` inspects, plus pause / resume / clear / edit / budget
- *   - model-facing tools: create_goal / get_goal / update_goal
+ *   - model-facing tools: createGoal / getGoal / updateGoal
  *   - after every run, if the goal is still active and the budget allows, a continuation
  *     turn is queued automatically (followUp), so the work keeps going without re-prompting
  *
@@ -476,7 +476,7 @@ export default function goalExtension(pi: ExtensionAPI): void {
 	// -----------------------------------------------------------------------
 
 	pi.registerTool({
-		name: "get_goal",
+		name: "getGoal",
 		label: "Get Goal",
 		description:
 			"Get the current goal for this session: objective, status, token budget, token and elapsed-time usage, and the remaining token budget.",
@@ -507,10 +507,10 @@ export default function goalExtension(pi: ExtensionAPI): void {
 	});
 
 	pi.registerTool({
-		name: "create_goal",
+		name: "createGoal",
 		label: "Create Goal",
 		description:
-			"Create a goal only when explicitly requested by the user or system/developer instructions; do not infer goals from ordinary tasks. Set token_budget only when an explicit token budget is requested. Fails if an unfinished goal exists; use update_goal only for status.",
+			"Create a goal only when explicitly requested by the user or system/developer instructions; do not infer goals from ordinary tasks. Set token_budget only when an explicit token budget is requested. Fails if an unfinished goal exists; use updateGoal only for status.",
 		parameters: Type.Object({
 			objective: Type.String({
 				description:
@@ -560,7 +560,7 @@ export default function goalExtension(pi: ExtensionAPI): void {
 	});
 
 	pi.registerTool({
-		name: "update_goal",
+		name: "updateGoal",
 		label: "Update Goal",
 		description:
 			'Update the existing goal. Set status to "paused" only at the user\'s explicit request, never on your own initiative. Set status to "complete" only when the objective has actually been achieved and no required work remains. Set status to "blocked" only after the same blocking condition has repeated for at least three consecutive goal turns and you are at an impasse. Do not mark a goal complete merely because its budget is nearly exhausted or because you are stopping work. You cannot resume, budget-limit, or usage-limit a goal with this tool; those states are controlled by the user or system.',

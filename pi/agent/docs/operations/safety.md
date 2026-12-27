@@ -40,7 +40,7 @@
 - **禁止的动作**（无授权一律不得执行）：`xpilot stop`、`xpilot restart`、`xpilot uninstall-launchd`、`pkill` / `killall` / `kill` 指向 xpilot、`launchctl unload|bootout` xpilot 的守护项。
 - **放行的只读 / 非破坏动作**：`xpilot status`、`xpilot node list`、`xpilot test`（含 `--node <id>`，它另起临时实例、不动主代理）、`xpilot config show`、`xpilot switch`（只改配置、不影响运行实例，需 restart 才生效）。**验证节点 / 白名单优先用这些**，不要动主代理。
 - **确需停 / 重开时的授权流程**：先说明理由与影响（会断本机全部代理流量、包括用户自己的）→ 取得**当次**明确授权（建议 `AskUserQuestion`）→ 命令加标记 `# AI_AUTHORIZED_XPILOT_STOP` 再执行。授权不跨次复用，**未获授权不得擅自加标记**。
-- **工具强制**：pi 端 `~/.pi/agent/extensions/xpilot-guard.ts`——命中禁止动作时**暂停执行**（block）并**用 `ctx.ui.notify` 直接向用户汇报**（说明「AI 想自主关闭 xpilot、已被拦下」+ 被拦命令摘要 + 如何授权），bash 与 `background_run` 两条路径都盖。局限（诚实）：`kill -9 <pid>` 这种**不出现 xpilot 字样**的精确 PID 杀法拦不住；本守卫只提高绕过成本、不是银弹。
+- **工具强制**：pi 端 `~/.pi/agent/extensions/xpilot-guard.ts`——命中禁止动作时**暂停执行**（block）并**用 `ctx.ui.notify` 直接向用户汇报**（说明「AI 想自主关闭 xpilot、已被拦下」+ 被拦命令摘要 + 如何授权），bash 与 `backgroundRun` 两条路径都盖。局限（诚实）：`kill -9 <pid>` 这种**不出现 xpilot 字样**的精确 PID 杀法拦不住；本守卫只提高绕过成本、不是银弹。
 
 ### `~/.agents/` 目录守护：只允许授权写入者（2026-12-15 立，2026-12-26 已退役）
 

@@ -20,7 +20,7 @@
  *   ③ 逃生门：用户当次明确授权后，命令加标记 `# AI_AUTHORIZED_XPILOT_STOP` 放行
  *      （授权不跨次；未获授权不得擅自加标记）。
  *
- * 覆盖面：bash 与 background_run（pi 的后台任务工具同样能跑 shell，只拦 bash 会被绕过）。
+ * 覆盖面：bash 与 backgroundRun（pi 的后台任务工具同样能跑 shell，只拦 bash 会被绕过）。
  *
  * 局限（诚实）：`kill -9 <pid>` 这种**不出现 xpilot 字样**的精确 PID 杀法拦不住（无从
  * 静态判断该 PID 是谁）；`launchctl kill` 需同时出现 xpilot 特征。本扩展只提高绕过成本、
@@ -97,9 +97,9 @@ export function isXpilotStopCommand(command: string): boolean {
 export default function (pi: ExtensionAPI) {
 	pi.on("tool_call", async (event, ctx) => {
 		try {
-			// bash 与 background_run 都能跑 shell —— 只拦 bash 会被后台任务绕过
+			// bash 与 backgroundRun 都能跑 shell —— 只拦 bash 会被后台任务绕过
 			const isBash = isToolCallEventType("bash", event);
-			const isBg = event.toolName === "background_run";
+			const isBg = event.toolName === "backgroundRun";
 			if (!isBash && !isBg) return;
 			const command = (event.input as { command?: string })?.command ?? "";
 			if (!isXpilotStopCommand(command)) return;

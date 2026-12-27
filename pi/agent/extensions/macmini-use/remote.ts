@@ -158,7 +158,7 @@ export interface LaunchResult {
 /**
  * 后台启动：把脚本写成远端 /tmp 下的文件，在**独立 tmux 会话**里跑，立刻返回日志路径。
  * 2026-11-16 用户立规：后台进程一律在 tmux 里跑（SSH 断了 / 终端关了任务也不丢）。
- * 之后用 `macmini_run` 执行 `tail -n 60 <log>` 取进度 / 结果。
+ * 之后用 `macminiRun` 执行 `tail -n 60 <log>` 取进度 / 结果。
  *
  * `owner` 是发起任务的会话 id：写到 `/tmp/macmini-jobs/<jobId>.owner`，`status.ts` 的
  * `recover`（/reload 后恢复指示器）据此只认领**本会话**起的任务——否则任何新开的
@@ -205,7 +205,7 @@ export async function launchRemote(script: string, label: string, owner = ""): P
 	return { jobId, pid, session, logPath, scriptPath };
 }
 
-/** 两机负载概览脚本（macmini_status 用）。 */
+/** 两机负载概览脚本（macminiStatus 用）。 */
 export const STATUS_SCRIPT = [
 	REMOTE_PATH_EXPORT,
 	'echo "host=$(hostname)  arch=$(uname -m)  cores=$(sysctl -n hw.ncpu)  mem=$(($(sysctl -n hw.memsize) / 1073741824))GB"',

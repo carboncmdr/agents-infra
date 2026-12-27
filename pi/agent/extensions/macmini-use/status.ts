@@ -20,9 +20,9 @@
  *
  * ## 什么算「正在使用 macmini」
  *
- *   1. **前台调用**：`macmini_run` / `macmini_status` / `/macmini ...` 执行期间，以及
+ *   1. **前台调用**：`macminiRun` / `macminiStatus` / `/macmini ...` 执行期间，以及
  *      `ssh mac-mini ...` 这类直接用 bash 打远端的命令（由 index.ts 在 tool_call 里登记）；
- *   2. **后台任务**：`macmini_run` 用 background:true 起的远端任务——工具调用早已返回，
+ *   2. **后台任务**：`macminiRun` 用 background:true 起的远端任务——工具调用早已返回，
  *      但进程还在 macmini 上跑，所以每 20 秒用 `pgrep -f <脚本路径>` 探一次，全都跑完就撤。
  *
  * ## 只提示「本会话」用的 macmini（2026-12-07 用户立）

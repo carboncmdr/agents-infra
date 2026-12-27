@@ -31,7 +31,7 @@
 
 | 层 | 位置 | 覆盖 | 拦得住什么 |
 |---|---|---|---|
-| ① pi 扩展 | `~/.pi/agent/extensions/git-readonly-guard.ts` | macmini 上所有 pi 会话（含值班会话与 Mark-\* 会话） | 全部 git 写子命令（白名单之外一律拦）+ `gh` 写操作；覆盖 `bash` 与 `background_run` 两条路径 |
+| ① pi 扩展 | `~/.pi/agent/extensions/git-readonly-guard.ts` | macmini 上所有 pi 会话（含值班会话与 Mark-\* 会话） | 全部 git 写子命令（白名单之外一律拦）+ `gh` 写操作；覆盖 `bash` 与 `backgroundRun` 两条路径 |
 | ② 全局 git hook | `core.hooksPath` → `~/.pi/agent/patch/macmini-git-readonly/hooks` | macmini 上**所有进程**（pi / CC / 用户手动 / 脚本） | git 自身有钩子的写操作：`commit`、`push`、`merge`、`rebase`、`am`、`gc --auto` |
 
 两层都只在 macmini 上生效（pi 扩展按 hostname 判定，与 session-link 的 role 判定同口径；

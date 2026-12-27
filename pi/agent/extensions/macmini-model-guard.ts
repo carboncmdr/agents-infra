@@ -18,7 +18,7 @@
  *
  * 拦截范围（三处入口）：A. 本机 `ssh mac-mini '… pi …'`；
  * B. macmini 本机上的同类启动（本扩展随 ~/.pi/agent 同步过去）；
- * C. `macmini_run` 工具命令里的同类形态。
+ * C. `macminiRun` 工具命令里的同类形态。
  *
  * 立规起因：2026-11-11 Atlas 为了让 cmux 的 Worker 在 macmini 上跑起来，自行测了一圈
  * provider 后给 7 个 Worker 指定 `deepseek/deepseek-flash` / `deepseek-v4-pro`，走了
@@ -155,12 +155,12 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_call", async (event) => {
     try {
       const toolName = event.toolName;
-      if (toolName !== "bash" && toolName !== "macmini_run") return;
+      if (toolName !== "bash" && toolName !== "macminiRun") return;
       const command = (event.input as { command?: string })?.command ?? "";
       if (!command) return;
 
       const macminiTarget =
-        toolName === "macmini_run" || onMacmini() || SSH_MACMINI_RE.test(command);
+        toolName === "macminiRun" || onMacmini() || SSH_MACMINI_RE.test(command);
       if (!macminiTarget) return;
 
       const authorizedByUser = command.includes(MARK);

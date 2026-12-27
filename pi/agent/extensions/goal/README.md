@@ -23,9 +23,9 @@
 
 | 工具 | 作用 |
 |---|---|
-| `create_goal` | 只有用户或系统明确要求时才建；已有未完成 goal 时会失败 |
-| `get_goal` | 读状态、预算、token 与耗时用量、剩余预算 |
-| `update_goal` | 只能设为 `complete` / `blocked` / `paused`；`paused` 仅限用户明确要求；`blocked` 要求同一阻塞连续出现三轮 |
+| `createGoal` | 只有用户或系统明确要求时才建；已有未完成 goal 时会失败 |
+| `getGoal` | 读状态、预算、token 与耗时用量、剩余预算 |
+| `updateGoal` | 只能设为 `complete` / `blocked` / `paused`；`paused` 仅限用户明确要求；`blocked` 要求同一阻塞连续出现三轮 |
 
 `resume`、预算超限、用量超限这些状态只能由用户或系统设置，模型动不了。
 
@@ -54,7 +54,7 @@
 
 | 方面 | Codex | 本扩展 |
 |---|---|---|
-| 完成判定 | 工作模型按提示词审计后调 `update_goal` | 相同 |
+| 完成判定 | 工作模型按提示词审计后调 `updateGoal` | 相同 |
 | 续跑调度 | 线程空闲时由 runtime 拉起 | `agent_end` 排队 `followUp` |
 | 持久化 | SQLite `thread_goals` 表 | 每会话一个 JSON 文件 |
 | 外部接口 | app-server `thread/goal/set|get|clear` | 只有命令与工具，无 RPC |

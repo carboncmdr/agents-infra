@@ -31,7 +31,7 @@
  *       2) ask 类调用（`agentCall` 默认 / `intercom` action=ask）阻塞中；
  *       3) 其它扩展上报的活跃活动（pi.events 事件 `agent-wait-banner:activity`，
  *          载荷 `{ source: string, active: boolean }`）——项目扩展可用它把自家
- *          后台任务接进提醒（当前接入：trading-agent 的 `background_run`）。
+ *          后台任务接进提醒（当前接入：trading-agent 的 `backgroundRun`）。
  *   - **清窗**：
  *       - 用户输入（message_start role=user）→ 全部清空（自愈兜底）；
  *       - send 类消息写明「无需回复」（无需回信）→ 不点亮提醒（主动判断，见文末修订）；
@@ -149,9 +149,18 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	let busy = false;
 	/** 最近一次事件里的 ctx（供事件总线回调与兜底轮询使用）。 */
 	let latestCtx: ExtensionContext | undefined;
+	/**
+	 * 其它仍在运行的 pi 会话数（tmux 会话 `pi-*`，排除 `pi-bg-*` 后台任务与自身所在会话）。
+	 * 2026-12-27 用户立：后台 pi-session 也要在 footer 下方提示，不再只数 backgroundRun 任务。
+	 */
+	let backgroundSessions = 0;
 
 	const hasActivity = (): boolean =>
-		pendingSends.size > 0 || pendingAsks.size > 0 || pendingLateWaits.size > 0 || activeSources.size > 0;
+		pendingSends.size > 0 ||
+		pendingAsks.size > 0 ||
+		pendingLateWaits.size > 0 ||
+		activeSources.size > 0 ||
+		backgroundSessions > 0;
 
 	/** 运行中的后台任务数：外部上报的计数 + 未回信的 send 委派 + 阻塞中的 ask。 */
 	const runningTaskCount = (): number => {
@@ -167,13 +176,60 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	const bannerText = (): string => {
 		const count = runningTaskCount();
 		const peers = [...new Set([...pendingLateWaits.values()].map((entry) => entry.peer))];
+		let taskPart: string;
 		if (peers.length === 0) {
-			return count === 1
-				? "Background task running: 1. Please wait!"
-				: `Background tasks running: ${count}. Please wait!`;
+			taskPart =
+				count === 0
+					? ""
+					: count === 1
+						? "Background task running: 1. Please wait!"
+						: `Background tasks running: ${count}. Please wait!`;
+		} else {
+			const named = `Waiting for ${peers.join(", ")} response...`;
+			taskPart = count > 0 ? `${named} (+${count} background ${count === 1 ? "task" : "tasks"})` : named;
 		}
-		const named = `Waiting for ${peers.join(", ")} response...`;
-		return count > 0 ? `${named} (+${count} background ${count === 1 ? "task" : "tasks"})` : named;
+		const sessionPart =
+			backgroundSessions > 0
+				? backgroundSessions === 1
+					? "Background pi session running: 1."
+					: `Background pi sessions running: ${backgroundSessions}.`
+				: "";
+		if (taskPart && sessionPart) return `${taskPart} ${sessionPart}`;
+		return taskPart || sessionPart;
+	};
+
+	/**
+	 * 统计仍在运行的其它 pi 会话（2026-12-27 用户立：footer 也要提示后台 pi-session）。
+	 * 口径：tmux 会话名 `pi-*`，排除 `pi-bg-*`（backgroundRun 任务，另有任务计数）与自身所在会话。
+	 * 不读任何会话内容，只数个数。
+	 */
+	const refreshBackgroundSessions = async (): Promise<void> => {
+		try {
+			const r = await pi.exec("tmux", ["list-sessions", "-F", "#{session_name}"], { timeout: 5_000 });
+			const names =
+				r.code === 0
+					? String(r.stdout ?? "")
+							.split("\n")
+							.map((line) => line.trim())
+							.filter(Boolean)
+					: [];
+			let own = "";
+			if (process.env.TMUX) {
+				try {
+					const o = await pi.exec("tmux", ["display-message", "-p", "#S"], { timeout: 5_000 });
+					if (o.code === 0) own = String(o.stdout ?? "").trim();
+				} catch {
+					// 忽略：取不到自身会话名就不排除
+				}
+			}
+			const count = names.filter((n) => n.startsWith("pi-") && !n.startsWith("pi-bg-") && n !== own).length;
+			if (count !== backgroundSessions) {
+				backgroundSessions = count;
+				refresh();
+			}
+		} catch {
+			// 防御性放行：统计失败不影响提醒本身
+		}
 	};
 
 	// 渲染 footer 状态：还有活动且会话静止 → 显示（主题红色字体）；否则清除（防御性：失败不抛）。
@@ -432,14 +488,19 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		pendingAsks.clear();
 		pendingLateWaits.clear();
 		activeSources.clear();
+		backgroundSessions = 0;
 		busy = false;
 		seedLateWaitsFromHistory(ctx);
 		refresh(ctx);
+		void refreshBackgroundSessions();
 	});
 
 	// 兜底轮询：等待期间没有任何事件、回信悄悄到达时也能及时清窗（30 秒一次，开销可忽略）。
 	try {
-		const timer = setInterval(() => refresh(), 30_000);
+		const timer = setInterval(() => {
+			refresh();
+			void refreshBackgroundSessions();
+		}, 30_000);
 		(timer as { unref?: () => void }).unref?.();
 	} catch {
 		// 防御性放行

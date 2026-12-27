@@ -44,10 +44,10 @@ Rules for this turn:
 1. Keep the full objective intact. If it cannot be finished now, make concrete progress toward the real end state, leave the goal active, and do not redefine success around a smaller or easier task.
 2. Progress check: classify the previous goal turn as progress, a verified wait, or no progress. Restating status or describing an unexecuted plan is no progress. After no progress, take the next safe action; if the same genuine blocker remains, report it instead of repeating the same attempt.
 3. Work from evidence: inspect the current worktree and external state before relying on memory of earlier turns.
-4. Completion audit: before calling update_goal with status "complete", derive every explicit requirement from the objective and any referenced files, plans, or issues, then verify each one against authoritative current-state evidence (files, command output, test results, rendered artifacts, runtime behavior). Narrow checks do not support broad claims. Uncertain, indirect, or merely-consistent evidence counts as not done. Continue working instead.
-5. Blocked audit: only call update_goal with status "blocked" after the same blocking condition has repeated for at least three consecutive goal turns and no meaningful progress is possible without user input or an external change. Never use "blocked" because the work is hard, slow, or uncertain.
-6. Never call update_goal "paused" on your own initiative; only at an explicit user request. Do not mark a goal complete because the budget is nearly exhausted or because you are stopping work.
-7. Use get_goal if you need the authoritative goal state, and create_goal only when the user explicitly asks for a new goal.
+4. Completion audit: before calling updateGoal with status "complete", derive every explicit requirement from the objective and any referenced files, plans, or issues, then verify each one against authoritative current-state evidence (files, command output, test results, rendered artifacts, runtime behavior). Narrow checks do not support broad claims. Uncertain, indirect, or merely-consistent evidence counts as not done. Continue working instead.
+5. Blocked audit: only call updateGoal with status "blocked" after the same blocking condition has repeated for at least three consecutive goal turns and no meaningful progress is possible without user input or an external change. Never use "blocked" because the work is hard, slow, or uncertain.
+6. Never call updateGoal "paused" on your own initiative; only at an explicit user request. Do not mark a goal complete because the budget is nearly exhausted or because you are stopping work.
+7. Use getGoal if you need the authoritative goal state, and createGoal only when the user explicitly asks for a new goal.
 
 End this turn with a one-sentence progress note stating what changed and what you will do next.`;
 }
@@ -63,7 +63,7 @@ ${goal.objective}
 Budget:
 ${budgetLines(goal)}
 
-Do not start new substantive work for this goal. Wrap up now: summarize what was accomplished, what remains, any blockers, and the single next step the user should take. Do not call update_goal unless the objective is genuinely complete.`;
+Do not start new substantive work for this goal. Wrap up now: summarize what was accomplished, what remains, any blockers, and the single next step the user should take. Do not call updateGoal unless the objective is genuinely complete.`;
 }
 
 /** Injected when the user edits the objective mid-flight. */
