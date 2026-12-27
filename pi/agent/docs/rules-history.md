@@ -154,3 +154,9 @@ fork 项目最常见的两类法律事故：
 - 已做（本机）：`com.xhq.orca-config-watch` LaunchAgent 已 bootout、plist 移入 `patch/_retired/`；`patch/orca-config/` 与 `state/orca-config/` 归档到 `patch/_retired/`；`extensions/orca-agent-status.ts` / `orca-prefill.ts` / `orca-titlebar-spinner.ts` 改名 `.disabled`；`agent-call.ts` 的 Orca 通道整段移除（含 `transport` 参数，回归纯 intercom）；`state/periodic-check-no-dispatch` 移除 → 每小时全队仓库巡检恢复由 launchd 直起 `pi --approve -p` 派发（顺带修好 `periodic-check.py` 调 `dirty_repos` / `unpublished_repos` / `stale_worktrees` 的参数：改用 `_sweep_projects()` 取仓库清单）；`agents-infra` 的 PR #414（会把 `apps/` 的 ghostty / cmux 镜像删掉）已关闭，main 上的 `apps/` 仍为 ghostty + cmux。
 - cmux 解耦（2026-12-27 用户修订口径）：`turn-diff` 做成完全不用面板的 pi 斜杠命令——`/turn-diff view` 贴彩色文本 patch、`/turn-diff render` 贴「改后一侧」纯文本片段（新增 `buildRenderedText`），删掉全部 cmux 面板代码（988 → 860 行）；`split-move` 从 pi 扩展里移除（`split-move.ts` → `.disabled`），改为应由 cmux 自己提供的 CLI 子命令（`cmux split-move`），已委派 Atlas 在 cmux 仓库实现（turn-diff 项目侧同步去面板也一并委派）。
 - 待办（用户卸载 Orca 后）：`~/.agents/skills/orca-*`、`~/Library/Application Support/orca`、`~/orca` 等数据可清理；`~/orca/workspaces` 下的 worktree 如需保留要先搬成普通 worktree。
+
+## 2026-12-27 turn-diff 撤销子项目
+
+- **用户决定**：turn-diff 不是一个独立项目，只是一个 pi 的 slash-command——走「直接改全局源码 `~/.pi/agent/extensions/turn-diff.ts` + agents-infra 镜像备份」的路径，从 Atlas（dev-agent）的子项目里撤掉。
+- 已做：`docs/agents-registry.md` 删 `dev-agent（Atlas） | turn-diff` 映射行、Atlas 描述去掉 turn-diff、退役段加说明；`skills/dev-workflow/references/test-cases.md` 清单去掉 turn-diff；`carboncmdr` 主页中英名册去掉 turn-diff 行；`~/.local/bin/turn-diff` 命令行归档到 `patch/_retired/turn-diff-cli`；已通知 Atlas 撤回 turn-diff 项目侧的委派。
+- 保留：本地目录 `~/Developer/turn-diff` 与 GitHub 仓库 `carboncmdr/turn-diff` 作为存档、不再维护。

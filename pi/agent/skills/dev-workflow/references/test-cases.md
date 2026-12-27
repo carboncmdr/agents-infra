@@ -4,7 +4,7 @@
 
 ## 适用范围（2026-11-13 用户立，先读这段）
 
-**这套严格范式只覆盖 dev-agent（Atlas）名下的子项目**——ghostty-launcher、pi-harness、ghostty、cmux、turn-diff、codef、mp4-player、XPilot（清单以 `~/.pi/agent/docs/agents-registry.md` 的「子项目映射」表为准）。判据：仓库在该表里归属 `dev-agent（Atlas）`。
+**这套严格范式只覆盖 dev-agent（Atlas）名下的子项目**——ghostty-launcher、pi-harness、ghostty、cmux、codef、mp4-player、XPilot（清单以 `~/.pi/agent/docs/agents-registry.md` 的「子项目映射」表为准）。判据：仓库在该表里归属 `dev-agent（Atlas）`。
 
 其它 agent 的项目**不套用这套范式**：它们不涉及复杂软件开发，测试由开发者按需自行编写，不受测试文件写保护限制（`test-cases-guard` 按此范围放行）。它们的核心开发仍走 dev-workflow 的 Issue / 分支 / PR / CI 部分，只是没有「测试先行 + 定义权分离」这一层门禁。
 
