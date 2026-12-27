@@ -27,7 +27,7 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 
 团队日常环境是 **Ghostty**（终端）与 **cmux**（跑 agent 面板的终端）。cmux 的定位是「**Ghostty + 视觉呈现辅助工具**」——两者底层都是 Ghostty，cmux 额外提供 diff 面板 / markdown 面板 / 分屏控制（`cmux` CLI）等视觉呈现能力。VSCode 已退役（2026-11-09 用户立），**不要让用户去开 VSCode 窗口**。
 
-- **工作流与终端解耦**：全部工作流功能在 Ghostty 与 cmux 里都能正常运行；**pi 扩展不开 cmux 面板**（`/turn-diff view|render` 一律在会话里给文本，终端无关）；cmux 专属的视觉 / 布局操作走 **cmux 自己的 CLI 子命令**（搬 tab 进新分屏：`cmux split-move`，原 pi 扩展已停用）。
+- **工作流与终端解耦**：全部工作流功能在 Ghostty 与 cmux 里都能正常运行；**pi 扩展不开 cmux 面板**（`/turn-diff view|render` 一律在会话里给文本，终端无关）；cmux 专属的视觉 / 布局操作走 **cmux 自己的 CLI 子命令**（搬 tab 进新分屏：`cmux split-move`，cmux v0.65.2.2-r40 起的原生子命令；原 pi 扩展与 `patch/split-move/move.sh` 封装已移除、归档在 `patch/_retired/split-move/`）。
 - **禁止主动启动或驱动 VSCode**：不执行 `code` / `codef` / `open -a` 打开 VSCode；要用户「自己看一眼」时给 `Ghostty / cmux` 里的操作路径。
 - **配置镜像**：`~/.config/ghostty/config` 与 `~/.config/cmux/*` 的镜像在 `agents-infra/apps/`（权威源是 `~/.config/…`；改完跑 `apps/publish.sh` 收集、`apps/check.sh` 校验）。
 - **Orca 已弃用（2026-12-27 用户决定）**：不再使用 Orca；Orca 专用扩展（`orca-agent-status` / `orca-prefill` / `orca-titlebar-spinner`）已改名 `.disabled`、`agent_call` 的 Orca 通道已移除，待用户卸载 Orca。
