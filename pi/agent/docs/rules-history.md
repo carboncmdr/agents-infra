@@ -160,3 +160,9 @@ fork 项目最常见的两类法律事故：
 - **用户决定**：turn-diff 不是一个独立项目，只是一个 pi 的 slash-command——走「直接改全局源码 `~/.pi/agent/extensions/turn-diff.ts` + agents-infra 镜像备份」的路径，从 Atlas（dev-agent）的子项目里撤掉。
 - 已做：`docs/agents-registry.md` 删 `dev-agent（Atlas） | turn-diff` 映射行、Atlas 描述去掉 turn-diff、退役段加说明；`skills/dev-workflow/references/test-cases.md` 清单去掉 turn-diff；`carboncmdr` 主页中英名册去掉 turn-diff 行；`~/.local/bin/turn-diff` 命令行归档到 `patch/_retired/turn-diff-cli`；已通知 Atlas 撤回 turn-diff 项目侧的委派。
 - 保留：本地目录 `~/Developer/turn-diff` 与 GitHub 仓库 `carboncmdr/turn-diff` 作为存档、不再维护。
+
+### 2026-12-27 续：split-move 迁入 cmux 原生 CLI
+
+- cmux v0.65.2.2-r40 发布（PR #179 `feat(cli): add split-move subcommand`、PR #180 bump）：`cmux split-move` 成为 cmux 原生子命令（语义照搬原 `move.sh`：默认 right、`--surface` / `--workspace` / `--focus` / `--dry-run`、退出码 2/3/4/5）。
+- 本机 pi 侧清理：`~/.pi/agent/patch/split-move/move.sh` 与 `extensions/split-move.ts.disabled` 移入 `patch/_retired/split-move/`；`docs/operations/tools.md` 口径改为「cmux 原生子命令」。
+- 本机 `/Applications/cmux.app` 需升级到 r40 才能用该子命令（安装升级由用户执行）。
