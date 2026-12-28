@@ -29,3 +29,6 @@ cursor-style = bar
 adjust-cursor-thickness = 300%
 cursor-color = #00ff00
 shell-integration-features = no-cursor,no-sudo,title,no-ssh-env,no-ssh-terminfo,path
+
+# Cmd+A 透传给前台应用（pi 编辑器 selectAll 用 Kitty CSI-u super+a）
+keybind = super+a=csi:97;9u
