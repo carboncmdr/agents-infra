@@ -10,7 +10,7 @@
 - **隔离规则**：一个会话只能 call / wake **与自己同一个 chain 根**的会话；跨 chain 一律拒绝。理由：任务归属必须一致——用户交给 A 前端 agent 的任务，绝不能被 B 前端的 subagent 接手或汇报，否则用户在管理上看到的是混乱。
 - **怎么算一条 chain**：会话用环境变量 `PI_CHAIN_ROOT` 继承上级的 chain 根；没有该变量的会话自己就是根（= 用户直接开的前端 agent）。`agentCall` / `agentWake` 拉起子会话时会自动写 `PI_CHAIN_ROOT=<本会话的根>`，所以「前端 → 子项目 leader → worker」这套天然同链。
 - **状态与工具**：`~/.pi/agent/state/subagent-chains.json`（`sessions` = 会话 → 根，`tmux` = tmux 会话名 → 根）；`agentCall` / `agentWake` 在联系前按该表校验，跨链直接拒绝并给出「让它的前端 agent 自己 call」的提示。
-- **footer 只看本链**：每个前端 pi 会话的 footer（红字明细块）只列**本 chain 拉起的后台会话**，别的前端 agent 的 subagent 不显示——用户在每个前端看到的都是自己那批任务。
+- **footer 只看本链**：每个前端 pi 会话的 footer（红字明细块）只列**本 chain 拉起的后台会话**，明确属于别的前端 agent chain 的不显示；**归属未登记的会话仍然显示**（chain 记录只在新会话启动 / 新拉起时写入，历史会话没有记录，硬过滤会让 footer 直接变空、看起来像「后台全跑完了」）。
 - **边界**：跨项目配合仍走「call 该项目的负责人」那条既有路径——但要注意那也必须在同一 chain 内（负责人由你的 chain 拉起时才可行）；不在同一 chain 时，交给用户决定由哪个前端 agent 负责。
 
 ### 会话收尾检查：负责的子项目仓库必须干净（2026-10-09 用户立）

@@ -266,8 +266,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			for (const row of rows) {
 				const [session, path, attachedRaw] = row.split("\t");
 				if (!session || !session.startsWith("pi-") || session.startsWith("pi-bg-") || session === own) continue;
-				// 2026-12-28 链条隔离：只显示本 chain 拉起的后台会话（别的前端 agent 的 chain 不显示）。
-				if (!myChainRoot || chainRoots[session] !== myChainRoot) continue;
+				// 2026-12-28 链条隔离：明确属于**别的** chain 的会话不显示（本 chain 与「尚未登记归属」的都显示）。
+				// 为什么对未登记的放行：chain 状态只在新会话启动/新拉起时写入，功能上线前就在跑的会话
+				// 没有记录；一律过滤会让 footer 直接变空（用户会以为后台全跑完了）。
+				const sessionRoot = chainRoots[session];
+				if (sessionRoot && myChainRoot && sessionRoot !== myChainRoot) continue;
 				// 2026-12-28 用户口径（最终版）：**「后台会话」= 用户在界面上看不到的会话**，
 				// 也就是跑在 tmux 里、没有任何 client 附着（没有前端渲染）的那些。
 				// 用户在 cmux 面板里开着的会话不在这个 socket 的 tmux 列表里，天然不会误报。
