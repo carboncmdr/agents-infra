@@ -565,9 +565,9 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		for (const [source, n] of activeSources) {
 			const labels = sourceLabels.get(source) ?? [];
 			if (labels.length > 0) {
-				for (const label of labels) lines.push(`Task: ${label}`);
+				for (const label of labels) lines.push(`⏳ Task: ${label}`);
 			} else {
-				lines.push(`Task: ${source} (${n})`);
+				lines.push(`⏳ Task: ${source} (${n})`);
 			}
 		}
 
