@@ -71,7 +71,23 @@
  *      超时自动撤销（防「标记写漏或无法判断」时长期误报）。
  */
 
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+
+/** subagent chain 状态文件（agent-call.ts 写入；2026-12-28 链条隔离）。 */
+const CHAIN_STATE = join(homedir(), ".pi", "agent", "state", "subagent-chains.json");
+
+/** 读 tmux 会话名 → chain 根 的映射；读不到就当空（只影响 footer 归属显示）。 */
+function readChainTmuxRoots(): Record<string, string> {
+	try {
+		const raw = JSON.parse(readFileSync(CHAIN_STATE, "utf8")) as { tmux?: Record<string, string> };
+		return raw.tmux ?? {};
+	} catch {
+		return {};
+	}
+}
 
 /** footer 状态行的 key（多扩展共用 footer，各自占一段）。 */
 const STATUS_KEY = "agent-wait-banner";
@@ -149,6 +165,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	const activeSources = new Map<string, number>();
 	/** 各来源上报的具体任务标签（2026-12-28：footer 要能看出是什么任务）。 */
 	const sourceLabels = new Map<string, string[]>();
+	/** 本会话的 subagent chain 根（2026-12-28 链条隔离：footer 只显示同 chain 的后台会话）。 */
+	let myChainRoot = "";
 	/** agent 是否在干活（agent_start..agent_settled 之间）。 */
 	let busy = false;
 	/** 最近一次事件里的 ctx（供事件总线回调与兜底轮询使用）。 */
@@ -244,9 +262,12 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 			}
 			const items: Array<{ session: string; label: string }> = [];
+			const chainRoots = readChainTmuxRoots();
 			for (const row of rows) {
 				const [session, path, attachedRaw] = row.split("\t");
 				if (!session || !session.startsWith("pi-") || session.startsWith("pi-bg-") || session === own) continue;
+				// 2026-12-28 链条隔离：只显示本 chain 拉起的后台会话（别的前端 agent 的 chain 不显示）。
+				if (!myChainRoot || chainRoots[session] !== myChainRoot) continue;
 				// 2026-12-28 用户口径（最终版）：**「后台会话」= 用户在界面上看不到的会话**，
 				// 也就是跑在 tmux 里、没有任何 client 附着（没有前端渲染）的那些。
 				// 用户在 cmux 面板里开着的会话不在这个 socket 的 tmux 列表里，天然不会误报。
@@ -574,6 +595,12 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		pendingLateWaits.clear();
 		activeSources.clear();
 		sourceLabels.clear();
+		try {
+			const id = String(ctx.sessionManager.getSessionId() ?? "");
+			myChainRoot = (process.env.PI_CHAIN_ROOT ?? "").trim() || id;
+		} catch {
+			myChainRoot = "";
+		}
 		backgroundSessionItems = [];
 		busy = false;
 		seedLateWaitsFromHistory(ctx);

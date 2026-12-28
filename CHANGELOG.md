@@ -11,6 +11,15 @@
 
 ## 2026-12-28
 
+- **镜像同步（2026-12-28）**：从全局 `~/.pi/agent` 单向发布。
+  **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。
+  **改了什么**：4 个文件——
+  - `pi/agent/docs/operations/collab.md`
+  - `pi/agent/docs/rules-history.md`
+  - `pi/agent/extensions/agent-call.ts`
+  - `pi/agent/extensions/agent-wait-banner.ts`
+  **回归风险**：无（只同步内容，不改本仓库自身逻辑）。
+
 - **变更（2026-12-28）**：移除 ghostty 配置镜像，只保留 light-cmux。
   **为什么改**：用户 2026-12-28 决定 ghostty 项目不再维护（从名册删除），其配置也不必再进 agents-infra 镜像，有 light-cmux 就够了。
   **改了什么**：① 删除 `apps/ghostty/` 目录（`config` 与 `README.md`）；② `apps/mappings.conf` 去掉 `ghostty/config` 映射行；③ 双语 `README.md` / `README_cn.md` 与 `apps/README.md` / `apps/README_cn.md` 同步改写（只收录 light-cmux，配置目录仍叫 cmux）；④ `apps/cmux/README.md` 精简为「cmux 只读自己的 `config.ghostty`」，去掉与 Ghostty 两侧对照的内容；⑤ `apps/cmux/config.ghostty` 与权威源 `~/.config/cmux/config.ghostty` 同步删掉指向 `../ghostty/config` 的注释；⑥ 版本 `2.4.1` → `2.4.2`。
