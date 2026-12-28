@@ -41,10 +41,12 @@
  * 判定全程防御性 catch：守卫自身失灵时不阻塞会话（与其它 guard 一致）。
  */
 
-import { readdirSync, statSync, readFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import * as nodeModule from "node:module";
+import { tmpdir } from "node:os";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { spawnSync } from "node:child_process";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /** 需要检查的扩展代码后缀（pi 启动时会加载的类型）。 */
@@ -60,6 +62,44 @@ const OFF_FILE = join(homedir(), ".pi", "agent", "state", "ts-syntax-guard-off")
 const stripTypeScriptTypes = (nodeModule as Record<string, unknown>).stripTypeScriptTypes as
 	| ((code: string, options?: { mode?: "strip" | "transform"; sourceMap?: boolean }) => string)
 	| undefined;
+
+/**
+ * 用 `node --check` 检查「擦完类型之后」的 JS 早期错误（重复声明、非法 return 等）。
+ * 返回 null 表示通过或检查不可用（老 Node / 无 tmp 权限时静默放行）。
+ */
+function checkWithNode(code: string): SyntaxProblem | null {
+	let dir: string | null = null;
+	try {
+		dir = mkdtempSync(join(tmpdir(), "ts-syntax-"));
+		const file = join(dir, "candidate.mjs");
+		writeFileSync(file, code);
+		const r = spawnSync(process.execPath, ["--check", file], { encoding: "utf8", timeout: 5_000 });
+		if (r.status === 0) return null;
+		const stderr = String(r.stderr ?? "");
+		const lineMatch = /candidate\.mjs:(\d+)/.exec(stderr);
+		return {
+			message: stderr.split("\n").find((l) => l.includes("SyntaxError"))?.trim() ?? stderr.slice(0, 200),
+			line: lineMatch ? Number(lineMatch[1]) : null,
+			frame: stderr.slice(0, 800),
+		};
+	} catch {
+		return null;
+	} finally {
+		if (dir) {
+			try {
+				unlinkSync(join(dir, "candidate.mjs"));
+			} catch {
+				// 忽略
+			}
+			try {
+				// 目录为空才删得掉；删不掉也无所谓（在 tmp 下）
+				rmdirSync(dir);
+			} catch {
+				// 忽略
+			}
+		}
+	}
+}
 
 export interface SyntaxProblem {
 	/** 解析器给的错误描述（如 "Expected a semicolon"）。 */
@@ -87,7 +127,12 @@ export function checkSyntax(code: string): SyntaxProblem | null {
 		return (originalEmitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
 	} as typeof process.emitWarning;
 	try {
-		stripTypeScriptTypes(code, { mode: "transform" });
+		const stripped = stripTypeScriptTypes(code, { mode: "transform" });
+		// 2026-12-28 补：`stripTypeScriptTypes` 只做类型擦除，**抓不到重复声明**这类作用域错误
+		// （实测 `const alias` 在同一块里声明两次 → 扩展加载时 SyntaxError，整个扩展静默失效）。
+		// 用 `node --check` 再过一遍真正的 JS 早期错误，几毫秒。
+		const scopeError = checkWithNode(stripped);
+		if (scopeError) return scopeError;
 		return null;
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
