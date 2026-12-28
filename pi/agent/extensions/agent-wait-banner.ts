@@ -565,9 +565,9 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		for (const [source, n] of activeSources) {
 			const labels = sourceLabels.get(source) ?? [];
 			if (labels.length > 0) {
-				for (const label of labels) lines.push(`=> Task: ${label}`);
+				for (const label of labels) lines.push(`- Task: ${label}`);
 			} else {
-				lines.push(`=> Task: ${source} (${n})`);
+				lines.push(`- Task: ${source} (${n})`);
 			}
 		}
 
@@ -597,7 +597,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 明细每行都用红色；footer 状态行本身清空。渲染顺序：汇总 → Task/Session/等待 明细。
 			// 2026-12-28 用户要求：所有行都以同一个 => 起头（emoji 自带左侧留白，只有统一前缀才能左顶格对齐）
 			const summary = bannerText();
-			const lines = [summary ? `⏳ ${summary}` : "", ...taskDetailLines()].filter(
+			const lines = [summary, ...taskDetailLines()].filter(
 				(line) => line.trim().length > 0,
 			);
 			let painted: string[] = lines;
@@ -607,7 +607,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 正在运行的后台会话：橙色（2026-12-28 用户立）
 			for (const item of backgroundSessionItems) {
 				if (completedSessionNames.has(item.session)) continue;
-				const text = `=> ${item.label} (${item.session})`;
+				const text = `- ${item.label} (${item.session})`;
 				try {
 					painted.push(latestCtx!.ui.theme.fg("warning", text));
 				} catch {
