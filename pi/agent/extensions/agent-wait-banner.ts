@@ -118,7 +118,13 @@ async function spawnEvidence(
 ): Promise<boolean> {
 	const file = sessionFileOf(frontEndId);
 	if (!file) return false;
-	const patterns = [`new-session.*-s pi-${alias}([^a-zA-Z0-9-]|$)`, `"name"\s*:\s*"${alias}"`];
+	// 证据必须落在**工具调用**上，不能是正文里提到过的字样（否则容易误判）：
+	//   ① bash 里显式拉起：同一行出现 "name":"bash" 与 `-s pi-<别名>`
+	//   ② agentCall / agentWake 的参数：同一行出现 "arguments" 与 `"name":"<别名>"`
+	const patterns = [
+		`"name"\s*:\s*"bash".*-s pi-${alias}([^a-zA-Z0-9-]|$)`,
+		`"arguments".*"name"\s*:\s*"${alias}"`,
+	];
 	for (const pattern of patterns) {
 		try {
 			const r = await pi.exec("grep", ["-qE", pattern, file], { timeout: 5_000 });
@@ -573,7 +579,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			const chainAnomalies: string[] = [];
 			for (const candidate of candidates) {
 				const sessionRoot = state.tmux[candidate.session];
-				if (!sessionRoot) continue; // 解析失败的已单独告警，等下一轮
+				if (!sessionRoot) {
+					// 归属解析不出来 = 异常，重点汇报；绝不作为「本前端的会话」列出。
+					chainAnomalies.push(candidate.session);
+					continue;
+				}
 				const top = topRootOf(sessionRoot);
 				const belongsToMe = myChainRoot && (sessionRoot === myChainRoot || top === myChainRoot);
 				// 只隐藏「确实属于另一个**前端**」的会话；上溯落在 tmux 起的会话上说明链条本身没有前端
