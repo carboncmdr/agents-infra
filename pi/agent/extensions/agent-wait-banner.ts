@@ -286,6 +286,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 * 光报「pi session」不算任务——标签取该会话所在目录名（worktree / 项目名，和 worktree 命名同口径）。
 	 */
 	let backgroundSessionItems: Array<{ session: string; label: string }> = [];
+	/** 已完成的会话（pi-intercom 里 status=idle）：绿色显示在 Completed 段（2026-12-28 用户立）。 */
+	let completedSessionNames = new Set<string>();
 
 	const hasActivity = (): boolean =>
 		pendingSends.size > 0 ||
@@ -493,6 +495,22 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			}
 			const items: Array<{ session: string; label: string }> = [];
 			// chain 根只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
+			// 取各会话的 pi-intercom 状态（idle = 已完成，非 idle = 在跑）
+			const statusByCwd = new Map<string, string>();
+			try {
+				const listed = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 10_000 });
+				if (listed.code === 0) {
+					const parsed = JSON.parse(String(listed.stdout ?? "{}")) as {
+						sessions?: Array<{ cwd?: string; status?: string }>;
+					};
+					for (const item of parsed.sessions ?? []) {
+						if (item.cwd && item.status) statusByCwd.set(item.cwd, item.status);
+					}
+				}
+			} catch {
+				// 取不到就先都当运行中
+			}
+			const completedNames = new Set<string>();
 			const tmuxBackedRoots = new Set(Object.values(state.tmux));
 			const topRootOf = (id: string): string => {
 				let current = id;
@@ -516,8 +534,10 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
 				const base = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
 				const label = belongsToMe ? base : `未归属 · ${base}`;
+				if (statusByCwd.get(candidate.path) === "idle") completedNames.add(candidate.session);
 				items.push({ session: candidate.session, label });
 			}
+			completedSessionNames = completedNames;
 			items.sort((a, b) => a.label.localeCompare(b.label));
 			const changed =
 				items.length !== backgroundSessionItems.length ||
@@ -547,6 +567,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			}
 		}
 		for (const item of backgroundSessionItems) {
+			if (completedSessionNames.has(item.session)) continue; // 已完成的进 Completed 段
 			lines.push(`Session: ${item.label} (${item.session})`);
 		}
 		for (const wait of pendingLateWaits.values()) {
@@ -578,6 +599,20 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			try {
 				// 2026-12-04 用户立：用红色字体替代红方块 emoji；2026-12-28：整块（含汇总行）都用红色。
 				painted = lines.map((line) => latestCtx!.ui.theme.fg("error", line));
+			// 已完成的会话单独一段，绿色（2026-12-28 用户立）
+			const completedLines = backgroundSessionItems
+				.filter((item) => completedSessionNames.has(item.session))
+				.map((item) => `${item.label} (${item.session})`);
+			if (completedLines.length > 0) {
+				const header = `Completed: ${completedLines.length} session(s)`;
+				for (const line of [header, ...completedLines]) {
+					try {
+						painted.push(latestCtx!.ui.theme.fg("success", line));
+					} catch {
+						painted.push(line);
+					}
+				}
+			}
 			} catch {
 				// 主题不可用（非交互模式等）→ 纯文本
 			}
