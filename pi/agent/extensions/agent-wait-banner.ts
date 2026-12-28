@@ -377,6 +377,16 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	};
 
 	const refreshBackgroundSessions = async (): Promise<void> => {
+		// `/reload` 之后可能没有 session_start 事件，myChainRoot 会一直是空——空值会让「只显示本链」
+		// 变成「什么都不显示」。这里按需兜一次：有 ctx 就现算，算不出来就不做过滤（宁可多显示）。
+		if (!myChainRoot) {
+			try {
+				const id = String(latestCtx?.sessionManager?.getSessionId?.() ?? "");
+				myChainRoot = (process.env.PI_CHAIN_ROOT ?? "").trim() || id;
+			} catch {
+				myChainRoot = "";
+			}
+		}
 		try {
 			const r = await pi.exec(
 				"tmux",
@@ -469,6 +479,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					}
 					const fullId = fullSessionIdOf(match.id);
 					let root = state.sessions[fullId]?.root ?? "";
+					// 已有记录但链条顶端不是前端（挂在 tmux 起的会话上）→ 视为错误归属，清空重解析。
+					if (root && tmuxBackedRoots.has(topRootOf(root))) root = "";
 					if (!root) {
 						// ① 先查发起证据：哪个前端会话的记录里出现过「拉起这个 tmux 会话 / agentCall 它的
 						// 别名」——这是最硬的归属依据（用户 2026-12-28 指出这 5 个本来就是本前端开的）。
@@ -563,7 +575,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				// 只隐藏「确实属于另一个**前端**」的会话；上溯落在 tmux 起的会话上说明链条本身没有前端
 				// 根（历史遗留 / 拉起时没带 PI_CHAIN_ROOT）→ 归为「未归属」照常显示，别让用户看不到。
 				const isRealFrontEnd = !tmuxHostedIds.has(top);
-				if (!belongsToMe && isRealFrontEnd) continue;
+				if (!belongsToMe && isRealFrontEnd && myChainRoot) continue;
 				const branch = await currentBranch(candidate.path);
 				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
 				const base = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
