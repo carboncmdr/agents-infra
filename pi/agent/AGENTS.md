@@ -115,6 +115,13 @@ AI 对 git 暂存区（staging area / index）**自主能做的只有只读查�
 
 > 完整细则（优先级判据、归档规则、编号扫描范围、MEMO 触发条件）：`~/.pi/agent/docs/operations/todo.md`。
 
+## pi-harness 的 feat/fix 先看上游、再回报上游（2026-12-28 用户立）
+
+围绕 pi-harness（earendil-works/pi 的 fork）做任何 feat / fix 时：
+
+- **动手前先查上游**（`gh search prs/issues/code -R earendil-works/pi`、看 upstream/main 代码），已有实现就直接借鉴/移植，并在提交与 CHANGELOG 注明上游出处；没有才自己设计，并把「已查上游、无现成方案」写进 PR。
+- **自己的新增 feat/fix 反向给上游提 PR**：改动完成后评估是否属于上游也会受益的通用改进（TUI 光标与编辑器行为、扩展加载健壮性、模型运行时并发、chord/delta 之类的共用包、provider auth 抽象），是就往 earendil-works/pi 提 PR（先 fork 到 carboncmdr/pi，做到一 PR 一件事）；纯 fork 身份类改动（发布链、仓库元数据、更新检查指向本仓）不提。
+
 ## 团队结构参考（按需读取，指针节）
 
 团队只有一套身份 `pi` 与一套规则；成员清单、职责、子项目映射、会话角色以 `~/.pi/agent/docs/agents-registry.md` 为权威。涉及「这任务该交给谁」先查注册表，不凭印象推荐；新建 Agent 项目读 `docs/new-agent-scaffold.md`，全局能力维护与镜像发布读 `docs/capability-sync.md`。
