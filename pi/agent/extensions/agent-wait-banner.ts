@@ -71,7 +71,7 @@
  *      超时自动撤销（防「标记写漏或无法判断」时长期误报）。
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -99,6 +99,86 @@ function writeChainState(state: ChainStateFile): void {
 	} catch {
 		// 写不进去只影响归属登记的持久化，不影响本次显示
 	}
+}
+
+/**
+ * 找到某个会话的 JSONL 记录文件（`~/.pi/agent/sessions/<cwd-slug>/<ts>_<id>.jsonl`）。
+ * 只用于「任务相似度」归属推断，不读内容做汇报。
+ */
+function sessionFileOf(sessionId: string): string | undefined {
+	try {
+		const root = join(homedir(), ".pi", "agent", "sessions");
+		for (const dir of readdirSync(root)) {
+			const full = join(root, dir);
+			let files: string[] = [];
+			try {
+				files = readdirSync(full);
+			} catch {
+				continue;
+			}
+			const hit = files.find((f) => f.endsWith(".jsonl") && f.includes(sessionId));
+			if (hit) return join(full, hit);
+		}
+	} catch {
+		// 读不到就当没有记录
+	}
+	return undefined;
+}
+
+/** 取会话的「任务指纹」：开头几条用户的 / 跨会话注入的文本，归一成 token 集合。 */
+function taskTokensOf(sessionId: string): Set<string> {
+	const tokens = new Set<string>();
+	const path = sessionFileOf(sessionId);
+	if (!path) return tokens;
+	let raw = "";
+	try {
+		raw = readFileSync(path, "utf8");
+	} catch {
+		return tokens;
+	}
+	const texts: string[] = [];
+	for (const line of raw.split("\n").slice(0, 60)) {
+		if (!line.trim()) continue;
+		try {
+			const entry = JSON.parse(line) as {
+				type?: string;
+				customType?: string;
+				content?: unknown;
+				message?: { role?: string; content?: unknown };
+			};
+			if (entry.type === "custom_message" && entry.customType === "intercom_message") {
+				if (typeof entry.content === "string") texts.push(entry.content);
+			} else if (entry.type === "message" && entry.message?.role === "user") {
+				const content = entry.message.content;
+				if (typeof content === "string") texts.push(content);
+				else if (Array.isArray(content)) {
+					for (const part of content) {
+						const text = (part as { text?: unknown })?.text;
+						if (typeof text === "string") texts.push(text);
+					}
+				}
+			}
+		} catch {
+			// 单行坏掉就跳过
+		}
+		if (texts.join("").length > 1200) break;
+	}
+	const text = texts.join(" ").toLowerCase();
+	// token：拉丁词 + 中文 bigram（粗粒度但足够区分「改名 / 名册 / 发版 / ci」这类任务主题）
+	for (const word of text.match(/[a-z][a-z0-9_.-]{2,}/g) ?? []) tokens.add(word);
+	const cjk = text.replace(/[^\u4e00-\u9fff]/g, " ");
+	for (const run of cjk.split(/\s+/)) {
+		for (let i = 0; i + 1 < run.length; i += 1) tokens.add(run.slice(i, i + 2));
+	}
+	return tokens;
+}
+
+/** 余弦相似度（token 集合）。 */
+function similarity(a: Set<string>, b: Set<string>): number {
+	if (a.size === 0 || b.size === 0) return 0;
+	let shared = 0;
+	for (const token of a) if (b.has(token)) shared += 1;
+	return shared / Math.sqrt(a.size * b.size);
 }
 
 /** pi-intercom CLI（与 agent-call.ts 同一探测顺序）。 */
@@ -311,6 +391,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					// 列不出来：本轮跳过，下一轮再试
 				}
 				const resolved: string[] = [];
+				const resolvedDetail: string[] = [];
 				const unresolved: string[] = [];
 				for (const candidate of unregistered) {
 					const alias = candidate.session.slice("pi-".length);
@@ -331,9 +412,53 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 						unresolved.push(candidate.session);
 						continue;
 					}
-					const root = state.sessions[match.id]?.root ?? match.id;
-					if (!state.sessions[match.id]) {
+					let root = state.sessions[match.id]?.root ?? "";
+					if (!root) {
+						// 没有登记 → 不能自己当根（chain 根只能是前端会话，2026-12-28 用户立）。
+						// 改用**任务相似度**：拿它的任务指纹与已知前端会话（自己就是根的那些）比，
+						// 取相似度最高者；要求分数够高且与第二名有明显差距，否则仍判异常。
+						const targetTokens = taskTokensOf(match.id);
+						const targetBranch = await currentBranch(candidate.path);
+						const scored: Array<{ root: string; score: number; detail: string }> = [];
+						for (const [candidateId, record] of Object.entries(state.sessions)) {
+							if (candidateId === match.id) continue;
+							if (record.root !== candidateId) continue; // 只看前端（自根）
+							// 上下文相似度（2026-12-28 用户建议）：任务指纹之外，再加「同一项目目录 /
+							// 同一分支 / 同一 cwd」这几项可验证的上下文信号。
+							let context = 0;
+							const detail: string[] = [];
+							const candidateCwd = record.cwd ?? "";
+							if (candidateCwd && candidate.path && candidateCwd === candidate.path) {
+								context += 0.5;
+								detail.push("same-cwd");
+							} else if (candidateCwd && candidate.path && (candidate.path.startsWith(candidateCwd) || candidateCwd.startsWith(candidate.path))) {
+								context += 0.3;
+								detail.push("same-project");
+							}
+							if (targetBranch) {
+								const candidateBranch = await currentBranch(candidateCwd);
+								if (candidateBranch && candidateBranch === targetBranch) {
+									context += 0.15;
+									detail.push("same-branch");
+								}
+							}
+							const taskScore = similarity(targetTokens, taskTokensOf(candidateId));
+							const score = Math.min(1, taskScore + context);
+							if (score > 0) scored.push({ root: candidateId, score, detail: [...detail, `task=${taskScore.toFixed(2)}`].join(",") });
+						}
+						scored.sort((a, b) => b.score - a.score);
+						const best = scored[0];
+						const second = scored[1];
+						const decisive = best && best.score >= 0.45 && (!second || best.score - second.score >= 0.1);
+						if (!decisive) {
+							unresolved.push(
+								`${candidate.session}（上下文+任务相似度不足${best ? `，最高 ${best.score.toFixed(2)} ${best.detail}` : ""}）`,
+							);
+							continue;
+						}
+						root = best.root;
 						state.sessions[match.id] = { root, cwd: candidate.path, updatedAt: Date.now() };
+						resolvedDetail.push(`${candidate.session} ↔ chain ${root.slice(0, 8)}…（${best.detail}）`);
 					}
 					state.tmux[candidate.session] = root;
 					resolved.push(`${candidate.session} → ${root === myChainRoot ? "本 chain" : `chain ${root.slice(0, 8)}…`}`);
@@ -341,7 +466,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				writeChainState(state);
 				if (resolved.length > 0 && latestCtx) {
 					try {
-						latestCtx.ui.notify(`[chain] 已补齐 ${resolved.length} 个后台会话的归属：${resolved.join("；")}`, "info");
+						const detail = resolvedDetail.length > 0 ? `\n依据：${resolvedDetail.join("；")}` : "";
+						latestCtx.ui.notify(`[chain] 已补齐 ${resolved.length} 个后台会话的归属：${resolved.join("；")}${detail}`, "info");
 					} catch {
 						// 通知失败不影响显示
 					}
