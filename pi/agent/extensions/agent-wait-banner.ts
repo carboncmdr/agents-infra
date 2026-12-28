@@ -294,7 +294,9 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	const render = (): void => {
 		if (!latestCtx) return;
 		try {
-			if (!hasActivity() || busy) {
+			// 2026-12-28 用户追问后修正：会话「正在干活」（busy）时也要显示——后台任务/会话
+			// 不会因为我正在输出就消失，隐藏它们等于谎报「没有后台活动」。只在确实没有活动时清除。
+			if (!hasActivity()) {
 				latestCtx.ui.setStatus(STATUS_KEY, undefined);
 				try {
 					latestCtx.ui.setWidget(WIDGET_KEY, undefined);
@@ -303,6 +305,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 				return;
 			}
+			void busy;
 			// 2026-12-28 用户立（第三条）：汇总行不再单独占 footer，而是**作为明细块的第一行**，
 			// 明细每行都用红色；footer 状态行本身清空。渲染顺序：汇总 → Task/Session/等待 明细。
 			const lines = [bannerText(), ...taskDetailLines()].filter((line) => line.trim().length > 0);
