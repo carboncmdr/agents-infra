@@ -81,13 +81,16 @@ const CHAIN_STATE = join(homedir(), ".pi", "agent", "state", "subagent-chains.js
 
 interface ChainStateFile {
 	sessions: Record<string, { root: string; cwd?: string; updatedAt: number }>;
+	/** tmux 会话名 → chain 根。 */
 	tmux: Record<string, string>;
+	/** tmux 会话名 → 该 tmux 里实际跑的会话 id（用来区分「前端会话」与「tmux 里起的会话」）。 */
+	hosted?: Record<string, string>;
 }
 
 function readChainState(): ChainStateFile {
 	try {
 		const raw = JSON.parse(readFileSync(CHAIN_STATE, "utf8")) as Partial<ChainStateFile>;
-		return { sessions: raw.sessions ?? {}, tmux: raw.tmux ?? {} };
+		return { sessions: raw.sessions ?? {}, tmux: raw.tmux ?? {}, hosted: raw.hosted ?? {} };
 	} catch {
 		return { sessions: {}, tmux: {} };
 	}
@@ -411,6 +414,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 给用户一条一次性说明；完全解析不出来的（没注册到 intercom）单独告警、暂不显示。
 			// chain 根只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
 			const tmuxBackedRoots = new Set(Object.values(state.tmux));
+			// 「本身跑在 tmux 里」的会话 id 集合（区分前端会话与 tmux 起来的会话）。
+			const tmuxHostedIds = new Set(Object.values(state.hosted ?? {}));
 			const topRootOf = (id: string): string => {
 				let current = id;
 				for (let i = 0; i < 8; i += 1) {
@@ -526,6 +531,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 						resolvedDetail.push(`${candidate.session} ↔ chain ${root.slice(0, 8)}…（${best.detail}）`);
 					}
 					state.tmux[candidate.session] = root;
+					state.hosted = { ...(state.hosted ?? {}), [candidate.session]: fullId };
 					resolved.push(`${candidate.session} → ${root === myChainRoot ? "本 chain" : `chain ${root.slice(0, 8)}…`}`);
 				}
 				writeChainState(state);
@@ -556,7 +562,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				const belongsToMe = myChainRoot && (sessionRoot === myChainRoot || top === myChainRoot);
 				// 只隐藏「确实属于另一个**前端**」的会话；上溯落在 tmux 起的会话上说明链条本身没有前端
 				// 根（历史遗留 / 拉起时没带 PI_CHAIN_ROOT）→ 归为「未归属」照常显示，别让用户看不到。
-				const isRealFrontEnd = !tmuxBackedRoots.has(top);
+				const isRealFrontEnd = !tmuxHostedIds.has(top);
 				if (!belongsToMe && isRealFrontEnd) continue;
 				const branch = await currentBranch(candidate.path);
 				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
