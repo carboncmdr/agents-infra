@@ -470,7 +470,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 			command: Type.String({
 				description: "要后台运行的 bash 命令（不要自己加 nohup / 行尾 & / sleep 轮询，直接写原命令即可；tmux 由本工具负责）",
 			}),
-			label: Type.Optional(Type.String({ description: "任务标签，便于识别（如「全库构建」）" })),
+			label: Type.Optional(Type.String({ description: "任务标签（2026-12-28 用户立：必填、写清具体做什么，像分支 / worktree 命名那样一眼能看出任务，如「监控 build-macos 52093573822」；不要写 task1 / 备份 这类没信息量的名字——它会显示在会话 footer 的任务明细里）" })),
 		}),
 		executionMode: "sequential",
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
