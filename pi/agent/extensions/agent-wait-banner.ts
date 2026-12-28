@@ -597,7 +597,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 明细每行都用红色；footer 状态行本身清空。渲染顺序：汇总 → Task/Session/等待 明细。
 			// 2026-12-28 用户要求：所有行都以同一个 => 起头（emoji 自带左侧留白，只有统一前缀才能左顶格对齐）
 			const summary = bannerText();
-			const lines = [summary ? `=> ${summary}` : "", ...taskDetailLines()].filter(
+			const lines = [summary ? `⏳ ${summary}` : "", ...taskDetailLines()].filter(
 				(line) => line.trim().length > 0,
 			);
 			let painted: string[] = lines;
