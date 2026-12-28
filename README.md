@@ -33,7 +33,7 @@ agents-infra is the **open-source mirror of a multi-agent team's shared capabili
 | `pi/agent/patch/` | Self-built helper scripts and small mechanisms |
 | `pi/agent/docs/` | Reference docs: agent registry, capability sync, cross-machine mirror, release process |
 | `pi/agent/npm/` | Manifest of third-party pi packages in use (declaration + lock file, no package contents) |
-| `apps/` | Mirrors of the terminal-app configs the agents themselves run in (ghostty, cmux), plus the deploy / publish / check scripts for them |
+| `apps/` | Mirrors of the terminal-app configs the agents themselves run in (light-cmux, config under cmux), plus the deploy / publish / check scripts for them |
 
 Both halves are **mirrors**, and neither is edited in place: `pi/agent/` mirrors the global
 `~/.pi/agent/`, while `apps/` mirrors the live files under `~/.config/` — there the live file is
