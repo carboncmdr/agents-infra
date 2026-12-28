@@ -71,85 +71,122 @@
  *      超时自动撤销（防「标记写漏或无法判断」时长期误报）。
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-/**
- * subagent chain 状态：**每个会话写自己的文件**（2026-12-28 用户指出并发写互相覆盖是设计错误）。
- * 目录 `~/.pi/agent/state/chains/<writerSessionId>.json`，读取时合并；任何一方都改不到别人的结论。
- * 旧版单文件 `state/subagent-chains.json` 只作为只读兜底，不再写入。
- */
-const CHAIN_DIR = join(homedir(), ".pi", "agent", "state", "chains");
-const CHAIN_LEGACY = join(homedir(), ".pi", "agent", "state", "subagent-chains.json");
-const CHAIN_SCHEMA = 2;
+/** subagent chain 状态文件（agent-call.ts 写入；2026-12-28 链条隔离）。 */
+const CHAIN_STATE = join(homedir(), ".pi", "agent", "state", "subagent-chains.json");
 
 interface ChainStateFile {
 	sessions: Record<string, { root: string; cwd?: string; updatedAt: number }>;
-	/** tmux 会话名 → chain 根。 */
 	tmux: Record<string, string>;
-	/** tmux 会话名 → 该 tmux 里实际跑的会话 id。 */
-	hosted: Record<string, string>;
 }
 
-type ChainFilePayload = {
-	schemaVersion?: number;
-	writer?: string;
-	updatedAt?: number;
-	sessions?: ChainStateFile["sessions"];
-	tmux?: ChainStateFile["tmux"];
-	hosted?: ChainStateFile["hosted"];
-};
-
-/** 合并所有 writer 的状态文件（新格式优先；旧版单文件只在目录为空时兜底）。 */
 function readChainState(): ChainStateFile {
-	const merged: ChainStateFile = { sessions: {}, tmux: {}, hosted: {} };
-	let files: string[] = [];
 	try {
-		files = readdirSync(CHAIN_DIR).filter((name) => name.endsWith(".json"));
+		const raw = JSON.parse(readFileSync(CHAIN_STATE, "utf8")) as Partial<ChainStateFile>;
+		return { sessions: raw.sessions ?? {}, tmux: raw.tmux ?? {} };
 	} catch {
-		files = [];
+		return { sessions: {}, tmux: {} };
 	}
-	const sources: string[] = files.map((name) => join(CHAIN_DIR, name));
-	if (sources.length === 0 && existsSync(CHAIN_LEGACY)) sources.push(CHAIN_LEGACY);
-	for (const file of sources) {
-		try {
-			const raw = JSON.parse(readFileSync(file, "utf8")) as ChainFilePayload;
-			// 旧格式没有 schemaVersion：允许读（兜底），但绝不写回
-			if (raw.schemaVersion !== undefined && raw.schemaVersion < CHAIN_SCHEMA) continue;
-			for (const [id, record] of Object.entries(raw.sessions ?? {})) {
-				const existing = merged.sessions[id];
-				if (!existing || (record.updatedAt ?? 0) >= (existing.updatedAt ?? 0)) merged.sessions[id] = record;
+}
+
+function writeChainState(state: ChainStateFile): void {
+	try {
+		writeFileSync(CHAIN_STATE, JSON.stringify(state, null, 2));
+	} catch {
+		// 写不进去只影响归属登记的持久化，不影响本次显示
+	}
+}
+
+/**
+ * 找到某个会话的 JSONL 记录文件（`~/.pi/agent/sessions/<cwd-slug>/<ts>_<id>.jsonl`）。
+ * 只用于「任务相似度」归属推断，不读内容做汇报。
+ */
+function sessionFileOf(sessionId: string): string | undefined {
+	try {
+		const root = join(homedir(), ".pi", "agent", "sessions");
+		for (const dir of readdirSync(root)) {
+			const full = join(root, dir);
+			let files: string[] = [];
+			try {
+				files = readdirSync(full);
+			} catch {
+				continue;
 			}
-			Object.assign(merged.tmux, raw.tmux ?? {});
-			Object.assign(merged.hosted, raw.hosted ?? {});
-		} catch {
-			// 单个文件坏了跳过
+			const hit = files.find((f) => f.endsWith(".jsonl") && f.includes(sessionId));
+			if (hit) return join(full, hit);
 		}
-	}
-	return merged;
-}
-
-/** 只写本会话自己的状态文件（key = 本会话 id），不碰别人的结论。 */
-function writeOwnChainState(writer: string, state: ChainStateFile): void {
-	if (!writer) return;
-	try {
-		mkdirSync(CHAIN_DIR, { recursive: true });
-		const payload: ChainFilePayload = {
-			schemaVersion: CHAIN_SCHEMA,
-			writer,
-			updatedAt: Date.now(),
-			sessions: state.sessions,
-			tmux: state.tmux,
-			hosted: state.hosted,
-		};
-		writeFileSync(join(CHAIN_DIR, `${writer}.json`), JSON.stringify(payload, null, 2));
 	} catch {
-		// 写不进去只影响持久化，不影响本次显示
+		// 读不到就当没有记录
 	}
+	return undefined;
 }
 
+/** 从会话记录文件名里取完整 ULID（intercom list 只给 8 位短 id，短 id 会撞车）。 */
+function fullSessionIdOf(shortId: string): string {
+	const path = sessionFileOf(shortId);
+	const hit = path ? /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/.exec(path) : null;
+	return hit?.[1] ?? shortId;
+}
+
+/** 取会话的「任务指纹」：开头几条用户的 / 跨会话注入的文本，归一成 token 集合。 */
+function taskTokensOf(sessionId: string): Set<string> {
+	const tokens = new Set<string>();
+	const path = sessionFileOf(sessionId);
+	if (!path) return tokens;
+	let raw = "";
+	try {
+		raw = readFileSync(path, "utf8");
+	} catch {
+		return tokens;
+	}
+	const texts: string[] = [];
+	for (const line of raw.split("\n").slice(0, 60)) {
+		if (!line.trim()) continue;
+		try {
+			const entry = JSON.parse(line) as {
+				type?: string;
+				customType?: string;
+				content?: unknown;
+				message?: { role?: string; content?: unknown };
+			};
+			if (entry.type === "custom_message" && entry.customType === "intercom_message") {
+				if (typeof entry.content === "string") texts.push(entry.content);
+			} else if (entry.type === "message" && entry.message?.role === "user") {
+				const content = entry.message.content;
+				if (typeof content === "string") texts.push(content);
+				else if (Array.isArray(content)) {
+					for (const part of content) {
+						const text = (part as { text?: unknown })?.text;
+						if (typeof text === "string") texts.push(text);
+					}
+				}
+			}
+		} catch {
+			// 单行坏掉就跳过
+		}
+		if (texts.join("").length > 1200) break;
+	}
+	const text = texts.join(" ").toLowerCase();
+	// token：拉丁词 + 中文 bigram（粗粒度但足够区分「改名 / 名册 / 发版 / ci」这类任务主题）
+	for (const word of text.match(/[a-z][a-z0-9_.-]{2,}/g) ?? []) tokens.add(word);
+	const cjk = text.replace(/[^\u4e00-\u9fff]/g, " ");
+	for (const run of cjk.split(/\s+/)) {
+		for (let i = 0; i + 1 < run.length; i += 1) tokens.add(run.slice(i, i + 2));
+	}
+	return tokens;
+}
+
+/** 余弦相似度（token 集合）。 */
+function similarity(a: Set<string>, b: Set<string>): number {
+	if (a.size === 0 || b.size === 0) return 0;
+	let shared = 0;
+	for (const token of a) if (b.has(token)) shared += 1;
+	return shared / Math.sqrt(a.size * b.size);
+}
 
 /** pi-intercom CLI（与 agent-call.ts 同一探测顺序）。 */
 function findIntercomCli(): string {
@@ -239,7 +276,6 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	const sourceLabels = new Map<string, string[]>();
 	/** 本会话的 subagent chain 根（2026-12-28 链条隔离：footer 只显示同 chain 的后台会话）。 */
 	let myChainRoot = "";
-	let mySessionId = "";
 	/** agent 是否在干活（agent_start..agent_settled 之间）。 */
 	let busy = false;
 	/** 最近一次事件里的 ctx（供事件总线回调与兜底轮询使用）。 */
@@ -250,16 +286,13 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 * 光报「pi session」不算任务——标签取该会话所在目录名（worktree / 项目名，和 worktree 命名同口径）。
 	 */
 	let backgroundSessionItems: Array<{ session: string; label: string }> = [];
-	/** 归属解析不出来的后台会话（作为异常重点汇报，绝不混进「本前端的会话」列表）。 */
-	let backgroundChainAnomalies: string[] = [];
 
 	const hasActivity = (): boolean =>
 		pendingSends.size > 0 ||
 		pendingAsks.size > 0 ||
 		pendingLateWaits.size > 0 ||
 		activeSources.size > 0 ||
-		backgroundSessionItems.length > 0 ||
-		backgroundChainAnomalies.length > 0;
+		backgroundSessionItems.length > 0;
 
 	/** 运行中的后台任务数：外部上报的计数 + 未回信的 send 委派 + 阻塞中的 ask。 */
 	const runningTaskCount = (): number => {
@@ -315,17 +348,6 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	};
 
 	const refreshBackgroundSessions = async (): Promise<void> => {
-		// `/reload` 之后可能没有 session_start 事件，myChainRoot 会一直是空——空值会让「只显示本链」
-		// 变成「什么都不显示」。这里按需兜一次：有 ctx 就现算，算不出来就不做过滤（宁可多显示）。
-		if (!myChainRoot) {
-			try {
-				const id = String(latestCtx?.sessionManager?.getSessionId?.() ?? "");
-				mySessionId = id;
-				myChainRoot = (process.env.PI_CHAIN_ROOT ?? "").trim() || id;
-			} catch {
-				myChainRoot = "";
-			}
-		}
 		try {
 			const r = await pi.exec(
 				"tmux",
@@ -361,26 +383,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 解析：tmux 名 `pi-<别名>` → intercom 会话列表里匹配别名拿 session id → 查它登记的 chain 根；
 			// 若它自己也没登记（功能上线前起好的历史会话）就当场补登记为「自己是根」（独立成链），写回状态并
 			// 给用户一条一次性说明；完全解析不出来的（没注册到 intercom）单独告警、暂不显示。
-			// chain 根只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
-			const tmuxBackedRoots = new Set(Object.values(state.tmux));
-			// 「本身跑在 tmux 里」的会话 id 集合（区分前端会话与 tmux 起来的会话）。
-			const tmuxHostedIds = new Set(Object.values(state.hosted ?? {}));
-			const topRootOf = (id: string): string => {
-				let current = id;
-				for (let i = 0; i < 8; i += 1) {
-					const record = state.sessions[current];
-					if (!record || record.root === current) return current;
-					current = record.root;
-				}
-				return current;
-			};
-			// 需要（重新）解析归属的：没有记录的；以及之前解析到「tmux 起的会话」上的（链条本身没前端根，
-			// 属于未归属/解析错误，允许重新解析，2026-12-28）。
-			const unregistered = candidates.filter((c) => {
-				const known = state.tmux[c.session];
-				if (!known) return true;
-				return tmuxBackedRoots.has(topRootOf(known)) && !(myChainRoot && known === myChainRoot);
-			});
+			const unregistered = candidates.filter((c) => !state.tmux[c.session]);
 			if (unregistered.length > 0) {
 				let listed: Array<{ name?: string; id?: string; cwd?: string }> = [];
 				try {
@@ -418,22 +421,6 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					}
 					const fullId = fullSessionIdOf(match.id);
 					let root = state.sessions[fullId]?.root ?? "";
-					// 已有记录但链条顶端不是前端（挂在 tmux 起的会话上）→ 视为错误归属，清空重解析。
-					if (root && tmuxBackedRoots.has(topRootOf(root))) root = "";
-					if (!root) {
-						// ① 先查发起证据：哪个前端会话的记录里出现过「拉起这个 tmux 会话 / agentCall 它的
-						// 别名」——这是最硬的归属依据（用户 2026-12-28 指出这 5 个本来就是本前端开的）。
-						const alias = candidate.session.slice("pi-".length);
-						for (const [candidateId, record] of Object.entries(state.sessions)) {
-							if (record.root !== candidateId || candidateId === fullId) continue; // 只看前端（自根）
-							if (await spawnEvidence(pi, candidateId, alias)) {
-								root = candidateId;
-								state.sessions[fullId] = { root, cwd: candidate.path, updatedAt: Date.now() };
-								resolvedDetail.push(`${candidate.session} ↔ chain ${root.slice(0, 8)}…（发起证据命中）`);
-								break;
-							}
-						}
-					}
 					if (!root) {
 						// 没有登记 → 不能自己当根（chain 根只能是前端会话，2026-12-28 用户立）。
 						// 改用**任务相似度**：拿它的任务指纹与已知前端会话（自己就是根的那些）比，
@@ -482,10 +469,9 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 						resolvedDetail.push(`${candidate.session} ↔ chain ${root.slice(0, 8)}…（${best.detail}）`);
 					}
 					state.tmux[candidate.session] = root;
-					state.hosted = { ...(state.hosted ?? {}), [candidate.session]: fullId };
 					resolved.push(`${candidate.session} → ${root === myChainRoot ? "本 chain" : `chain ${root.slice(0, 8)}…`}`);
 				}
-				writeOwnChainState(mySessionId || myChainRoot, state);
+				writeChainState(state);
 				if (resolved.length > 0 && latestCtx) {
 					try {
 						const detail = resolvedDetail.length > 0 ? `\n依据：${resolvedDetail.join("；")}` : "";
@@ -506,37 +492,33 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 			}
 			const items: Array<{ session: string; label: string }> = [];
-			const chainAnomalies: string[] = [];
+			// chain 根只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
+			const tmuxBackedRoots = new Set(Object.values(state.tmux));
+			const topRootOf = (id: string): string => {
+				let current = id;
+				for (let i = 0; i < 8; i += 1) {
+					const record = state.sessions[current];
+					if (!record || record.root === current) return current;
+					current = record.root;
+				}
+				return current;
+			};
 			for (const candidate of candidates) {
 				const sessionRoot = state.tmux[candidate.session];
-				if (!sessionRoot) {
-					// 归属解析不出来 = 异常，重点汇报；绝不作为「本前端的会话」列出。
-					chainAnomalies.push(candidate.session);
-					continue;
-				}
+				if (!sessionRoot) continue; // 解析失败的已单独告警，等下一轮
 				const top = topRootOf(sessionRoot);
 				const belongsToMe = myChainRoot && (sessionRoot === myChainRoot || top === myChainRoot);
 				// 只隐藏「确实属于另一个**前端**」的会话；上溯落在 tmux 起的会话上说明链条本身没有前端
 				// 根（历史遗留 / 拉起时没带 PI_CHAIN_ROOT）→ 归为「未归属」照常显示，别让用户看不到。
-				const isRealFrontEnd = !tmuxHostedIds.has(top);
-				// 2026-12-28 用户立：**出现在 footer 就等于声明「归属本前端」**——未归属的会话不能混在
-				// 会话列表里，而是单独作为**异常**重点汇报（明细块顶部一行 + 通知）。
-				if (!belongsToMe) {
-					chainAnomalies.push(candidate.session);
-					continue;
-				}
+				const isRealFrontEnd = !tmuxBackedRoots.has(top);
+				if (!belongsToMe && isRealFrontEnd) continue;
 				const branch = await currentBranch(candidate.path);
 				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
-				items.push({
-					session: candidate.session,
-					label: branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session,
-				});
+				const base = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
+				const label = belongsToMe ? base : `未归属 · ${base}`;
+				items.push({ session: candidate.session, label });
 			}
 			items.sort((a, b) => a.label.localeCompare(b.label));
-			chainAnomalies.sort();
-			backgroundChainAnomalies = chainAnomalies;
-			// 异常也必须影响刷新判断：否则「只剩异常」时状态不会更新
-			if (chainAnomalies.length > 0) refresh();
 			const changed =
 				items.length !== backgroundSessionItems.length ||
 				items.some((item, index) => item.session !== backgroundSessionItems[index]?.session);
@@ -563,12 +545,6 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			} else {
 				lines.push(`Task: ${source} (${n})`);
 			}
-		}
-		if (backgroundChainAnomalies.length > 0) {
-			// 重点汇报：这些后台会话的归属解析不出来，不能当成「本前端的会话」显示
-			lines.push(
-				`Chain anomaly: ${backgroundChainAnomalies.length} background session(s) without a resolved owner — ${backgroundChainAnomalies.join(", ")}`,
-			);
 		}
 		for (const item of backgroundSessionItems) {
 			lines.push(`Session: ${item.label} (${item.session})`);
@@ -597,9 +573,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			void busy;
 			// 2026-12-28 用户立（第三条）：汇总行不再单独占 footer，而是**作为明细块的第一行**，
 			// 明细每行都用红色；footer 状态行本身清空。渲染顺序：汇总 → Task/Session/等待 明细。
-			const lines = [`[chains v${CHAIN_SCHEMA}]`, bannerText(), ...taskDetailLines()].filter(
-				(line) => line.trim().length > 0,
-			);
+			const lines = [bannerText(), ...taskDetailLines()].filter((line) => line.trim().length > 0);
 			let painted: string[] = lines;
 			try {
 				// 2026-12-04 用户立：用红色字体替代红方块 emoji；2026-12-28：整块（含汇总行）都用红色。
@@ -863,18 +837,15 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		sourceLabels.clear();
 		try {
 			const id = String(ctx.sessionManager.getSessionId() ?? "");
-			mySessionId = id;
 			myChainRoot = (process.env.PI_CHAIN_ROOT ?? "").trim() || id;
 		} catch {
 			myChainRoot = "";
 		}
 		backgroundSessionItems = [];
-		backgroundChainAnomalies = [];
 		busy = false;
 		seedLateWaitsFromHistory(ctx);
 		refresh(ctx);
 		void refreshBackgroundSessions();
-		setTimeout(() => void refreshBackgroundSessions(), 1_000);
 	});
 
 	// 兜底轮询：等待期间没有任何事件、回信悄悄到达时也能及时清窗（30 秒一次，开销可忽略）。
@@ -882,7 +853,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		const timer = setInterval(() => {
 			refresh();
 			void refreshBackgroundSessions();
-		}, 5_000);
+		}, 30_000);
 		(timer as { unref?: () => void }).unref?.();
 	} catch {
 		// 防御性放行
