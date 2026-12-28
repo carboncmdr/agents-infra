@@ -48,7 +48,8 @@
 
   // 侧栏不再渲染上一条通知的正文，减少排版与 Markdown 渲染开销。
   "sidebar": {
-    "showNotificationMessage": false
+    "showNotificationMessage": false,
+    "rightPosition": "left"
   },
 
   // 嵌套子 agent 的完成通知不再上报，避免一个任务里多次触发 store publish。
@@ -536,7 +537,9 @@
   "shortcuts" : {
     "bindings" : {
       "focusBrowserAddressBar" : "none",
-      "lockScreen" : "cmd+l"
+      "lockScreen" : "cmd+l",
+      "toggleFileExplorer": "cmd+b",
+      "toggleSidebar": "cmd+shift+b"
     }
   },
 

@@ -82,3 +82,7 @@ keybind = global:ctrl+shift+grave_accent=toggle_quick_terminal
 
 # EXPERIMENT: cmd+v paste image in pi TUI (performable pass-through). Remove if not needed.
 keybind = performable:super+v=paste_from_clipboard
+
+# Cmd+A 全选交给 pi 的编辑器（tui.editor.selectAll）：不绑定时 Ghostty 会把 Cmd+A 当成终端文本全选，
+# 永远不发给 pi；unbind 之后按键透传给前台应用，pi 收到 super+a 即可全选输入内容。
+keybind = super+a=unbind
