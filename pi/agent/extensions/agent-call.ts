@@ -445,6 +445,8 @@ function recordChainTmux(tmuxName: string, root: string): void {
 /** 本会话的 chain 根（session_start 时确定；工具调用时用于校验与拉起子会话）。 */
 let myChainRoot = "";
 let mySessionId = "";
+/** 本会话所在的 session-tree 根（2026-12-28）。 */
+let myTreeRoot = "";
 
 /** 目标的 chain 根：查不到记录时返回 undefined（视为新会话，可以拉进本 chain）。 */
 function chainRootOf(sessionId: string | undefined): string | undefined {
@@ -465,10 +467,88 @@ function chainDenial(targetSessionId: string | undefined, targetLabel: string): 
 	);
 }
 
+// ---------------------------------------------------------------------------
+// session-tree（2026-12-28 用户立）：前端渲染的 pi-session 为 root；树内互通、树间隔离；
+// root 消失则整棵树关闭。状态：~/.pi/agent/state/trees/<sessionId>.json = { root, cwd }。
+// ---------------------------------------------------------------------------
+const TREE_DIR = join(homedir(), ".pi", "agent", "state", "trees");
+
+type TreeFile = { root: string; cwd?: string; updatedAt?: number };
+
+function readTreeFile(sessionId: string): TreeFile | undefined {
+	try {
+		return JSON.parse(readFileSync(join(TREE_DIR, `${sessionId}.json`), "utf8")) as TreeFile;
+	} catch {
+		return undefined;
+	}
+}
+
+function listTreeMembers(rootId: string): Array<{ id: string; cwd?: string }> {
+	const members: Array<{ id: string; cwd?: string }> = [];
+	try {
+		for (const name of readdirSync(TREE_DIR)) {
+			if (!name.endsWith(".json")) continue;
+			const id = name.slice(0, -5);
+			const file = readTreeFile(id);
+			if (file && file.root === rootId) members.push({ id, cwd: file.cwd });
+		}
+	} catch {
+		// 目录不存在 = 没有树记录
+	}
+	return members;
+}
+
+/** 跨树拒绝：目标的 treeRoot ≠ 本会话的 treeRoot 时返回拒绝文案。 */
+function treeDenial(targetSessionId: string | undefined, targetLabel: string): string | undefined {
+	if (!myTreeRoot || !targetSessionId) return undefined;
+	const targetRoot = readTreeFile(targetSessionId)?.root;
+	if (!targetRoot || targetRoot === myTreeRoot) return undefined;
+	return (
+		`跨 session-tree 被拒绝：「${targetLabel}」属于另一棵树（root ${targetRoot.slice(0, 8)}…），` +
+		`本会话的树根是 ${myTreeRoot.slice(0, 8)}…。\n` +
+		"2026-12-28 用户立规：tree 由 root 唯一标定，节点只能呼叫/唤醒自己这棵树里的节点。"
+	);
+}
+
+/** 关闭本树里除自己外的所有后台节点（root 退出时调用）。 */
+async function shutdownTree(pi: ExtensionAPI, rootId: string): Promise<void> {
+	try {
+		const members = listTreeMembers(rootId).filter((m) => m.id !== rootId).map((m) => m.cwd).filter(Boolean) as string[];
+		if (members.length === 0) return;
+		const panes = await pi.exec("tmux", ["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}"], {
+			timeout: 5_000,
+		});
+		if (panes.code !== 0) return;
+		const targets = new Set<string>();
+		for (const row of String(panes.stdout ?? "").split("\n")) {
+			const [name, path] = row.split("\t");
+			if (name && name.startsWith("pi-") && path && members.includes(path)) targets.add(name);
+		}
+		for (const name of targets) {
+			await pi.exec("tmux", ["kill-session", "-t", name], { timeout: 5_000 }).catch(() => undefined);
+		}
+	} catch {
+		// 回收失败不阻塞退出
+	}
+}
+
 export default function agentCallExtension(pi: ExtensionAPI) {
 	// ---------------------------------------------------------------------------
 	// Outbox 通道：send 模式以「本会话」身份发送（pi-intercom 扩展 API）
 	// ---------------------------------------------------------------------------
+	// 2026-12-28：root 退出 → 关闭整棵树的所有后台节点（不留没有 root 的残树）
+	pi.on("session_shutdown", async (event) => {
+		try {
+			const reason = (event as { reason?: string })?.reason;
+			if (reason === "reload") return; // reload 不是退出
+			if (mySessionId && myTreeRoot && mySessionId === myTreeRoot) {
+				await shutdownTree(pi, myTreeRoot);
+			}
+		} catch {
+			// 回收失败不阻塞退出
+		}
+	});
+
 	// 记录本会话的 chain 归属（2026-12-28）：被别的会话用 PI_CHAIN_ROOT 拉起 → 继承它的根；
 	// 否则本会话就是自己 chain 的根（即用户直接开着的前端 agent）。
 	pi.on("session_start", async (_event, ctx) => {
@@ -486,6 +566,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			// session-tree：每个节点登记自己所属的树根（root 唯一标定一棵树）
 			try {
 				const treeRoot = (process.env.PI_TREE_ROOT ?? "").trim() || id;
+				myTreeRoot = treeRoot;
 				const dir = join(homedir(), ".pi", "agent", "state", "trees");
 				mkdirSync(dir, { recursive: true });
 				writeFileSync(
@@ -610,6 +691,8 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			}
 			try {
 				const online = findSession(await listSessions(pi, signal), name);
+				const treeDenied = treeDenial(online?.id, online?.name ?? name);
+				if (treeDenied) return { content: [{ type: "text", text: `❌ ${treeDenied}` }] };
 				const chainDenied = chainDenial(online?.id, online?.name ?? name);
 				if (chainDenied) return { content: [{ type: "text", text: `❌ ${chainDenied}` }] };
 			} catch {
@@ -659,6 +742,8 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 				const found = findSession(sessions, name);
 				// 呼叫许可（2026-12-18）：目标目录优先用调用方传的 dir，其次用在线会话自己的 cwd；
 				// 命名比对用「会话的真实名字」（按 session-id 呼叫时 requestedName 是 id，不能拿去比）。
+				const treeDenied = treeDenial(found?.id, found?.name ?? name);
+				if (treeDenied) return { content: [{ type: "text", text: `❌ ${treeDenied}` }] };
 				const chainDenied = chainDenial(found?.id, found?.name ?? name);
 				if (chainDenied) return { content: [{ type: "text", text: `❌ ${chainDenied}` }] };
 				const targetDir = dir || found?.cwd;
