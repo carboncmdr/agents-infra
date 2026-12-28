@@ -322,7 +322,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			const named = `Waiting for ${peers.join(", ")} response...`;
 			taskPart = count > 0 ? `${named} (+${count} background ${count === 1 ? "task" : "tasks"})` : named;
 		}
-		const sessionCount = backgroundSessionItems.length;
+		// 2026-12-28 用户立：汇总行只统计**正在运行**的会话；全部完成时这一行不显示（只留绿色 Completed 段）
+		const sessionCount = backgroundSessionItems.filter((item) => !completedSessionNames.has(item.session)).length;
 		const sessionPart =
 			sessionCount > 0
 				? sessionCount === 1
