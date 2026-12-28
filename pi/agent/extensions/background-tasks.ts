@@ -218,9 +218,27 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 	const ACTIVITY_EVENT = "agent-wait-banner:activity";
 	const ACTIVITY_SOURCE = "background-tasks";
 	let runningCount = 0;
+	/**
+	 * 运行中任务的**可读标签**（2026-12-28 用户立：footer 要写清具体是什么任务，
+	 * 不能只报个数）。优先用调用方传的 `label`，没传就退到命令行前 60 字。
+	 */
+	const runningTaskLabels = (): string[] => {
+		const labels: string[] = [];
+		for (const task of tasks.values()) {
+			if (!task.counted) continue;
+			const label = (task.label || "").trim() || task.command.trim().slice(0, 60);
+			labels.push(`${task.id} ${label}`);
+		}
+		return labels;
+	};
 	const publishActivity = (active: boolean): void => {
 		try {
-			pi.events.emit(ACTIVITY_EVENT, { source: ACTIVITY_SOURCE, active, count: runningCount });
+			pi.events.emit(ACTIVITY_EVENT, {
+				source: ACTIVITY_SOURCE,
+				active,
+				count: runningCount,
+				labels: active ? runningTaskLabels() : [],
+			});
 		} catch {
 			// 事件总线不可用时忽略（提醒是增强项，不影响任务本身）
 		}

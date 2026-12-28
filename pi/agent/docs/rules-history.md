@@ -117,6 +117,8 @@ fork 项目最常见的两类法律事故：
 - **等待提醒为什么存在（2026-10-09）**：阶段性汇报（已委派 / 已清尾 N 个 / 还剩几个）写得太像「总结报告」，用户不细看会以为任务全部完成——当天实测：用户在等 Atlas / Hermes 回执期间差点关掉会话。
   - 2026-10-11 重做：位置从「消息首行横幅 + 编辑器 widget」改为 footer 状态行，修掉旧版「回信到达后 send 窗口永不关闭」与「输出完提醒残留」。
   - 2026-12-27：footer 除了 `Background task(s) running: N`（backgroundRun 后台任务）外，也统计并显示 `Background pi session(s) running: N`（其它仍在运行的 tmux `pi-*` 会话，排除 `pi-bg-*` 与自身）——用户要求后台 pi-session 也要在下方提示；工具命令同时统一改小驼峰（`backgroundRun/List/Stop`、`macminiRun/Status`、`getGoal/createGoal/updateGoal`、`agentCall/agentWake`）。
+  - 2026-12-28：用户立「footer 里的 background task 必须写清具体是什么任务（像分支 / worktree 命名那样），多个并行就多行；pi-session 本身不算 task」。实现：`backgroundRun` 的 activity 事件带上各任务 `label`（没给就退到命令前 60 字）；`agent-wait-banner` 用编辑器下方小部件逐行列 `Task: <label>` 与 `Session: <worktree/目录名> (<会话名>)`，状态行保留汇总。
+
 
   - 2026-10-12 定调：「没有真实待办，提醒就不应该存在，要主动判断出来、主动撤销」——据此加「无需回复」标记与 send 窗口 15 分钟上限。
   - 2026-12-04 用户改样式：footer 文案统一英文，不再用红方块 emoji 填充（太占空间），改红色字体。

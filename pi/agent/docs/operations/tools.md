@@ -9,6 +9,7 @@
 
 - **为什么**：`cmd &` / `nohup` / `setsid` 挂在终端或 1 号进程下，窗口 / 终端 / SSH 一断任务就没；tmux 会话独立于终端存活，窗口挂了照跑、日志照写。
 - **怎么做**：① 本机后台任务一律用 `backgroundRun` 工具——它内部就用 `tmux new-session -d` 启动，还会在任务结束时通知唤醒（不要自己再套 nohup）；② macmini 长任务用 `macminiRun` 的 `background:true`——远端同样开独立 tmux 会话（`pi-mm-<jobId>`）；③ 确有需要自己起会话时：`tmux new-session -d -s pi-<名字> -c <目录> '<命令> > <日志> 2>&1'`，会话名**必须 `pi-` 前缀**（判据依据见「会话间协作」节：`pi-` 前缀 = agent 建的、可被 agent 清理）；④ 「后台起、返回前等它」的同步用法可以带 `wait`。
+- **footer 要写清「具体是什么任务」（2026-12-28 用户立，工具强制）**：① `backgroundRun` 调用必须带 `label`，用像 worktree / 分支名那样能看出在干什么的短语（如「监控 build-macos 52093573822」「等 r42 Release 资产」），不写「task1」这种没信息量的名字；② footer 不再只报数量——`agent-wait-banner` 在编辑器下方逐行列出每个任务的具体标签（`Task: <label>`）与每个后台 pi 会话所在的 worktree / 目录名（`Session: <目录名> (<会话名>)`），多个并行就多行；③ **「后台 pi 会话」不算 task 本身**——提示里写的是它干的东西（目录 / worktree 名），不是一个孤零零的 session 计数。
 - **生命周期**：后台任务不随 pi 会话结束而终止（这正是规则的目的）——`backgroundRun` 的任务在 tmux 里继续跑，重开窗口（同一会话 id）会自动「收养」回来继续报完成；要停用 `backgroundStop` 或 `tmux kill-session -t <pi-名字>`。任务结束（含异常终止）时 tmux 会话自行消失，不会长期堆积；定时清扫器（`session-sweep`）已排除 `pi-bg-*` / `pi-mm-*`，跑再久也不会被当僵尸会话清掉。
 - **工具强制**：pi 端扩展 `~/.pi/agent/extensions/bg-tmux-guard.ts`——`bash` 与 `macminiRun` 里出现 `nohup` / `setsid` / `disown` / `start-stop-daemon` / `daemonize`、或未被 tmux 包裹的后台 `&` 时直接拦截（引号内与 heredoc 正文里的 `&` 不误报；`&&` / `2>&1` / `&>` / `|&` 等合法形态放行），并给出四种合规写法；每轮还向系统提示注入一行提醒（预防优先）。逃生门：命令末尾加 `# AI_AUTHORIZED_BG_NO_TMUX`（仅限用户当次授权，例如确实要一个不受 tmux 管理的守护进程）。已知局限（诚实声明）：`bash -c "cmd &"` / `ssh host 'cmd &'` 这种把 `&` 塞进引号的间接写法识别不到——本守卫是下限防线，判断靠本条规则。
 
