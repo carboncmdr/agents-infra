@@ -24,5 +24,6 @@
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-provider-volcengine-agent-plan\",\"scope\":\"user\"}": "0.4.2",
     "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1"
-  }
+  },
+  "cursorColor": "#00ff00"
 }
