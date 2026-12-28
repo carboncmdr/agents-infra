@@ -23,7 +23,7 @@
  *   PI_AGENT_BIN      启动新会话用的 pi 命令（默认 "pi"）
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve as pathResolve, sep } from "node:path";
 import { homedir } from "node:os";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -404,66 +404,41 @@ async function wakeSession(
 //   { "sessions": { "<sessionId>": { root, cwd, updatedAt } },
 //     "tmux": { "<tmux 会话名>": "<chain 根 sessionId>" } }
 // ---------------------------------------------------------------------------
-const CHAIN_DIR = join(homedir(), ".pi", "agent", "state", "chains");
-const CHAIN_SCHEMA = 2;
+const CHAIN_STATE = join(homedir(), ".pi", "agent", "state", "subagent-chains.json");
 
 type ChainRecord = { root: string; cwd?: string; updatedAt: number };
-type ChainFile = {
-	schemaVersion: number;
-	writer: string;
-	updatedAt: number;
-	sessions: Record<string, ChainRecord>;
-	tmux: Record<string, string>;
-	hosted: Record<string, string>;
-};
+type ChainState = { sessions: Record<string, ChainRecord>; tmux: Record<string, string> };
 
-/** 合并所有 writer 的状态文件（2026-12-28：分文件写入，避免多会话互相覆盖）。 */
-function readChainState(): ChainFile {
-	const merged: ChainFile = { schemaVersion: CHAIN_SCHEMA, writer: "", updatedAt: 0, sessions: {}, tmux: {}, hosted: {} };
-	let names: string[] = [];
+function readChainState(): ChainState {
 	try {
-		names = readdirSync(CHAIN_DIR).filter((name) => name.endsWith(".json"));
+		const raw = JSON.parse(readFileSync(CHAIN_STATE, "utf8")) as Partial<ChainState>;
+		return { sessions: raw.sessions ?? {}, tmux: raw.tmux ?? {} };
 	} catch {
-		names = [];
+		return { sessions: {}, tmux: {} };
 	}
-	for (const name of names) {
-		try {
-			const raw = JSON.parse(readFileSync(join(CHAIN_DIR, name), "utf8")) as Partial<ChainFile>;
-			if ((raw.schemaVersion ?? 0) < CHAIN_SCHEMA) continue;
-			Object.assign(merged.sessions, raw.sessions ?? {});
-			Object.assign(merged.tmux, raw.tmux ?? {});
-			Object.assign(merged.hosted, raw.hosted ?? {});
-		} catch {
-			// 坏文件跳过
-		}
-	}
-	return merged;
 }
 
-/** 只写本会话自己的文件；别人的文件永远不碰。 */
-function writeOwnChainState(writer: string, patch: { sessions?: Record<string, ChainRecord>; tmux?: Record<string, string>; hosted?: Record<string, string> }): void {
-	if (!writer) return;
+function writeChainState(state: ChainState): void {
 	try {
-		mkdirSync(CHAIN_DIR, { recursive: true });
-		const file = join(CHAIN_DIR, `${writer}.json`);
-		let current: ChainFile = { schemaVersion: CHAIN_SCHEMA, writer, updatedAt: 0, sessions: {}, tmux: {}, hosted: {} };
-		try {
-			current = { ...current, ...(JSON.parse(readFileSync(file, "utf8")) as ChainFile) };
-		} catch {
-			// 首次写入
-		}
-		const next: ChainFile = {
-			schemaVersion: CHAIN_SCHEMA,
-			writer,
-			updatedAt: Date.now(),
-			sessions: { ...current.sessions, ...(patch.sessions ?? {}) },
-			tmux: { ...current.tmux, ...(patch.tmux ?? {}) },
-			hosted: { ...current.hosted, ...(patch.hosted ?? {}) },
-		};
-		writeFileSync(file, JSON.stringify(next, null, 2));
+		mkdirSync(join(homedir(), ".pi", "agent", "state"), { recursive: true });
+		writeFileSync(CHAIN_STATE, JSON.stringify(state, null, 2));
 	} catch {
-		// 写不进去只影响持久化
+		// 状态写不进去不影响主流程：只是 chain 归属信息缺失
 	}
+}
+
+function recordChainSession(sessionId: string, root: string, cwd?: string): void {
+	if (!sessionId || !root) return;
+	const state = readChainState();
+	state.sessions[sessionId] = { root, cwd, updatedAt: Date.now() };
+	writeChainState(state);
+}
+
+function recordChainTmux(tmuxName: string, root: string): void {
+	if (!tmuxName || !root) return;
+	const state = readChainState();
+	state.tmux[tmuxName] = root;
+	writeChainState(state);
 }
 
 /** 本会话的 chain 根（session_start 时确定；工具调用时用于校验与拉起子会话）。 */
