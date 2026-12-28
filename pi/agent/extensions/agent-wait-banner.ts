@@ -125,6 +125,13 @@ function sessionFileOf(sessionId: string): string | undefined {
 	return undefined;
 }
 
+/** 从会话记录文件名里取完整 ULID（intercom list 只给 8 位短 id，短 id 会撞车）。 */
+function fullSessionIdOf(shortId: string): string {
+	const path = sessionFileOf(shortId);
+	const hit = path ? /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/.exec(path) : null;
+	return hit?.[1] ?? shortId;
+}
+
 /** 取会话的「任务指纹」：开头几条用户的 / 跨会话注入的文本，归一成 token 集合。 */
 function taskTokensOf(sessionId: string): Set<string> {
 	const tokens = new Set<string>();
@@ -412,16 +419,17 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 						unresolved.push(candidate.session);
 						continue;
 					}
-					let root = state.sessions[match.id]?.root ?? "";
+					const fullId = fullSessionIdOf(match.id);
+					let root = state.sessions[fullId]?.root ?? "";
 					if (!root) {
 						// 没有登记 → 不能自己当根（chain 根只能是前端会话，2026-12-28 用户立）。
 						// 改用**任务相似度**：拿它的任务指纹与已知前端会话（自己就是根的那些）比，
 						// 取相似度最高者；要求分数够高且与第二名有明显差距，否则仍判异常。
-						const targetTokens = taskTokensOf(match.id);
+						const targetTokens = taskTokensOf(fullId);
 						const targetBranch = await currentBranch(candidate.path);
 						const scored: Array<{ root: string; score: number; detail: string }> = [];
 						for (const [candidateId, record] of Object.entries(state.sessions)) {
-							if (candidateId === match.id) continue;
+							if (candidateId === fullId) continue;
 							if (record.root !== candidateId) continue; // 只看前端（自根）
 							// 上下文相似度（2026-12-28 用户建议）：任务指纹之外，再加「同一项目目录 /
 							// 同一分支 / 同一 cwd」这几项可验证的上下文信号。
@@ -457,7 +465,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 							continue;
 						}
 						root = best.root;
-						state.sessions[match.id] = { root, cwd: candidate.path, updatedAt: Date.now() };
+						state.sessions[fullId] = { root, cwd: candidate.path, updatedAt: Date.now() };
 						resolvedDetail.push(`${candidate.session} ↔ chain ${root.slice(0, 8)}…（${best.detail}）`);
 					}
 					state.tmux[candidate.session] = root;
@@ -484,14 +492,30 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 			}
 			const items: Array<{ session: string; label: string }> = [];
+			// chain 根只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
+			const tmuxBackedRoots = new Set(Object.values(state.tmux));
+			const topRootOf = (id: string): string => {
+				let current = id;
+				for (let i = 0; i < 8; i += 1) {
+					const record = state.sessions[current];
+					if (!record || record.root === current) return current;
+					current = record.root;
+				}
+				return current;
+			};
 			for (const candidate of candidates) {
 				const sessionRoot = state.tmux[candidate.session];
-				// 归属明确且不是本 chain → 按归属不显示（前端只该看到自己 chain 的 subagent）。
-				if (sessionRoot && myChainRoot && sessionRoot !== myChainRoot) continue;
 				if (!sessionRoot) continue; // 解析失败的已单独告警，等下一轮
+				const top = topRootOf(sessionRoot);
+				const belongsToMe = myChainRoot && (sessionRoot === myChainRoot || top === myChainRoot);
+				// 只隐藏「确实属于另一个**前端**」的会话；上溯落在 tmux 起的会话上说明链条本身没有前端
+				// 根（历史遗留 / 拉起时没带 PI_CHAIN_ROOT）→ 归为「未归属」照常显示，别让用户看不到。
+				const isRealFrontEnd = !tmuxBackedRoots.has(top);
+				if (!belongsToMe && isRealFrontEnd) continue;
 				const branch = await currentBranch(candidate.path);
 				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
-				const label = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
+				const base = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
+				const label = belongsToMe ? base : `未归属 · ${base}`;
 				items.push({ session: candidate.session, label });
 			}
 			items.sort((a, b) => a.label.localeCompare(b.label));
