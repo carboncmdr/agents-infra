@@ -298,13 +298,14 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 给用户一条一次性说明；完全解析不出来的（没注册到 intercom）单独告警、暂不显示。
 			const unregistered = candidates.filter((c) => !state.tmux[c.session]);
 			if (unregistered.length > 0) {
-				let listed: Array<{ name?: string; id?: string }> = [];
+				let listed: Array<{ name?: string; id?: string; cwd?: string }> = [];
 				try {
 					const r = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 15_000 });
 					if (r.code === 0) {
 						listed =
-							(JSON.parse(String(r.stdout ?? "{}")) as { sessions?: Array<{ name?: string; id?: string }> })
-								.sessions ?? [];
+							(JSON.parse(String(r.stdout ?? "{}")) as {
+								sessions?: Array<{ name?: string; id?: string; cwd?: string }>;
+							}).sessions ?? [];
 					}
 				} catch {
 					// 列不出来：本轮跳过，下一轮再试
@@ -313,7 +314,19 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				const unresolved: string[] = [];
 				for (const candidate of unregistered) {
 					const alias = candidate.session.slice("pi-".length);
-					const match = listed.find((item) => item.name === alias || (item.id ?? "").startsWith(alias));
+					// 解析顺序（2026-12-28 修正：同名多开时要能对上）：
+					// 1) 名字 + cwd 都唯一匹配；2) 只按 cwd 唯一匹配；3) 只按名字唯一匹配；否则视为解析失败。
+					const byName = listed.filter((item) => item.name === alias || (item.id ?? "").startsWith(alias));
+					const byCwd = listed.filter((item) => item.cwd === candidate.path);
+					const both = byName.filter((item) => item.cwd === candidate.path);
+					const match =
+						both.length === 1
+							? both[0]
+							: byCwd.length === 1
+								? byCwd[0]
+								: byName.length === 1
+									? byName[0]
+									: undefined;
 					if (!match?.id) {
 						unresolved.push(candidate.session);
 						continue;
