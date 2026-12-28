@@ -13,7 +13,7 @@
 - 仓库：`github.com/carboncmdr/agents-infra`（旧地址 `TeamToolkit` / `CapabilityManagerAgent` 由 GitHub 自动重定向）
 - 权威源：全局 `~/.pi/agent/`（两机之间用 Syncthing 双向同步，逐字节一致）
 - 镜像位置：仓库里的 `pi/agent/`，路径与全局一一对应
-- 另一半是 `apps/`：承载 agent 会话的终端 App（ghostty、cmux）配置的**镜像**，以及 `install.sh` / `publish.sh` / `check.sh` 三个脚本
+- 另一半是 `apps/`：承载 agent 会话的终端 App（light-cmux，配置目录为 cmux）配置的**镜像**（ghostty 自身的配置自 2026-12-28 起不再镜像），以及 `install.sh` / `publish.sh` / `check.sh` 三个脚本
   （2026-11-16 从原 `dotfiles` 仓库迁入，理由：这两个终端是 agent 的运行载体，终端配错所有 agent 一起错；同日改为镜像制）
 - `apps/` 的**权威源是家目录里生效的文件**（`~/.config/ghostty/config`、`~/.config/cmux/*`）：不建软链，
   改完配置在本机跑 `apps/publish.sh` 收进镜像；换新机器用 `apps/install.sh` 反向部署

@@ -13,7 +13,7 @@
 | **Kit** | assistant-agent | 总经理助理 | 通用助手：用户的第一助理、团队多面手，几乎任何事务都接得住（不分组、直属用户）。**2026-10-31 起接管原电脑管家（Alfred / DeviceStewardAgent）的职责**：本地电脑 / 远程服务器 / 云电脑的资源监控与管理建议（进程 / 内存 / 存储治理）。**2026-12-24 起收回求职接单线**（原 apply-agent / Hopkins，2026-12-23 曾并入 social-agent）：找岗筛岗（电鸭 / LinkedIn / Upwork / WWR + 免笔试院校教师岗）、投递材料工程（提案 / 简历 / 打招呼话术，模板库 + 单变量 A/B）、漏斗追踪与转化率归因、报价与薪资策略、渠道淘汰 |
 | **Victor** | trading-agent | 日内交易员 | 信号：港股 / 美股盘中盯盘 → 分析标的 + 计算仓位与止损 → 发出交易信号（信号模式，不下单，人工执行） |
 | **Mark** | quant-agent | 量化策略师 | 量化策略：设计可回测的交易策略代码 → 历史回测标定可信度（离线开发，不盯盘不下单）；2026-10-17 由 Markowitz 更名为 Mark（取自现代投资组合理论之父 Harry Markowitz 的常用名） |
-| **Atlas** | dev-agent | 全栈开发工程师 | 全栈：负责横跨前后端的完整开发（前端界面 / 后端服务 / 构建发布工程化），目前在手 pi-harness、ghostty、cmux、XPilot、herdr-core 等项目（详见下方映射表） |
+| **Atlas** | dev-agent | 全栈开发工程师 | 全栈：负责横跨前后端的完整开发（前端界面 / 后端服务 / 构建发布工程化），目前在手 pi-harness、light-cmux、xpilot 等项目（详见下方映射表） |
 | **Gatsby** | social-agent | 社媒运营 | 用户的社媒矩阵运营：运营群主本人的社媒账号矩阵（YouTube / 小红书 / 公众号 / 小绿书 / 视频号 / 微信群聊 / 各平台群聊 / 朋友圈 / X / GitHub / LinkedIn / 雪球 / 知乎 等 21 个阵地），内容理念、选题纪律、合规红线、排期与复盘。名字取自《了不起的盖茨比》的传奇派对主人 Jay Gatsby，不分组、直属用户（2026-10-14 由「社群运营官」升级为「社媒运营官」，2026-12-23 一度改为「社交智能体」，**2026-12-24 改回「社媒运营」**；当日起求职接单线转回 Kit；项目名 2026-10-15 由 CommunityManagerAgent 更名为 social-agent） |
 
 ## Agent 项目的判定与命名标准（2026-11-09 用户立，同日两次修订定稿）
@@ -90,14 +90,12 @@
 | Agent 项目 | 子项目（仓库） | 说明 |
 |---|---|---|
 | dev-agent（Atlas） | pi-harness | Pi agent harness 独立分叉仓库（TypeScript monorepo：coding agent CLI / agent 运行时 / 统一多供应商 LLM API / TUI 组件库），2026-09-19 起与原上游 earendil-works/pi 断开 fork 关系，自主维护演进；GitHub 仓库与本地目录均为 `pi-harness`（2026-10-18 改名、2026-10-23 本地目录同步改名） |
-| dev-agent（Atlas） | ghostty | Ghostty 终端的独立分叉仓库（2026-09-20 起与原上游 ghostty-org/ghostty 断开 fork 关系、自主演进；当前为 v1.3.1 基线 + 「Cmd+V 粘贴剪贴板图片为临时文件路径」补丁，GitHub Actions 云构建） |
-| dev-agent（Atlas） | cmux | 终端（基于 Ghostty 内核的 macOS 终端，面向 AI coding agents）的**自建分叉仓库**（`github.com/carboncmdr/light-cmux`，fork 自 manaflow-ai/cmux，2026-10-31 建立、由 Atlas 负责）：不等上游把关闭确认类改动合并，按我们自己的偏好改（关闭带运行进程的工作区 / 标签页不再强制确认），以「上游 release tag 为基线 + 最小补丁」的方式持续同步上游 |
+| dev-agent（Atlas） | light-cmux | 终端（基于 Ghostty 内核的 macOS 终端，面向 AI coding agents）的**自建分叉仓库**（`github.com/carboncmdr/light-cmux`，fork 自 manaflow-ai/cmux，2026-10-31 建立、由 Atlas 负责）：不等上游把关闭确认类改动合并，按我们自己的偏好改（关闭带运行进程的工作区 / 标签页不再强制确认），以「上游 release tag 为基线 + 最小补丁」的方式持续同步上游（本地终端与配置目录仍叫 cmux） |
+| dev-agent（Atlas） | xpilot | Xray-core 节点管理 CLI（Python）：代理节点真实流量测速与连通性检测 → 自动选路（纯延迟 / 纯带宽 / 混合）→ 故障转移 → 订阅刷新（2026-10-26 由 NetOpsAgent / Hermes 移交 Atlas，原负责 Agent 已注销；GitHub 仓库 2026-12-28 由 `XPilot` 改为小写 `xpilot`，品牌名仍写 XPilot） |
 | assistant-agent（Kit） | carboncmdr | 用户 GitHub 个人主页仓库 |
 | assistant-agent（Kit） | ark-key-pool | pi 的火山方舟 Agent Plan 多 Key 自动切换扩展（不同账号的 Key 组成池，额度耗尽 / Key 失效自动切下一个，冷却跨进程共享；项目 `~/Developer/ark-key-pool`，2026-10-22 建立；已开源 github.com/carboncmdr/ark-key-pool（2026-10-22，v0.1.0）） |
 | assistant-agent（Kit） | macmini-tmux | 在 Mac mini 上方便使用 tmux 的 CLI 封装（`macmini tmux` 不带参数时每次新开会话、名字自动递增 `session#N`；`-s` 按名字接上 / 新建、`-a` 接回最近会话、`-l` 列表；另可透传任意命令到 macmini；项目 `~/Developer/macmini-tmux`，2026-10-29 建立；已开源 github.com/carboncmdr/macmini-tmux（2026-10-29，v0.1.0）） |
-| assistant-agent（Kit） | agents-infra | 全团队通用能力底座的开源出口（沿革：CapabilityManagerAgent → 2026-11-05 降级为普通项目并更名 TeamToolkit → 2026-11-11 更名为 agents-infra）：`pi/agent/` 逐字节镜像全局 `~/.pi/agent/`（本机单 pusher 发布，见 `docs/capability-sync.md`；2026-11-16 起发布机从 macmini 迁回本机）；`apps/` 是承载 agent 会话的终端 App（ghostty、cmux）配置的**镜像**——权威源是 `~/.config/…` 下的生效文件，`publish.sh` 收集、`install.sh` 部署、不建软链（2026-11-16 由 dotfiles 项目整体迁入并改为镜像制） |
-| dev-agent（Atlas） | XPilot | Xray-core 节点管理 CLI（Python）：代理节点真实流量测速与连通性检测 → 自动选路（纯延迟 / 纯带宽 / 混合）→ 故障转移 → 订阅刷新（2026-10-26 由 NetOpsAgent / Hermes 移交 Atlas，原负责 Agent 已注销） |
-| dev-agent（Atlas） | herdr-core | 持久终端运行时 `hc`（Rust）的**自建分叉仓库**（`github.com/carboncmdr/herdr-core`，2026-12-04 建立，fork 自 `herdrdev/herdr-core`、由 Atlas 接手）：程序跑在可随时 attach/detach 的终端里，支持跨机调度与 agent 间发消息、等待、状态回报；与上游保持同步、按我们的需要叠加改动 |
+| assistant-agent（Kit） | agents-infra | 全团队通用能力底座的开源出口（沿革：CapabilityManagerAgent → 2026-11-05 降级为普通项目并更名 TeamToolkit → 2026-11-11 更名为 agents-infra）：`pi/agent/` 逐字节镜像全局 `~/.pi/agent/`（本机单 pusher 发布，见 `docs/capability-sync.md`；2026-11-16 起发布机从 macmini 迁回本机）；`apps/` 是承载 agent 会话的终端 App（light-cmux，配置目录仍为 cmux）配置的**镜像**——权威源是 `~/.config/…` 下的生效文件，`publish.sh` 收集、`install.sh` 部署、不建软链（2026-11-16 由 dotfiles 项目整体迁入并改为镜像制；ghostty 自 2026-12-28 起不再镜像） |
 | trading-agent（Victor） | TradingProofs | 交易数学的 Lean 4 + Mathlib 机器可验证证明（从固定比例下注的累计收益率推导开始，覆盖强数定律指数增长率 / 凯利最优 f\* /「两倍凯利」边界；与实盘执行完全隔离，2026-10-11 立项） |
 | social-agent（Gatsby） | carboncmdr.github.io | 个人网站「碳基長官の藏经阁」（**内部仍简称 blog**、会话名保持 `blog-projLeader` / `blog-projWorker`；构建时静态生成，<https://carboncmdr.github.io>；GitHub Pages 直接从 `main` 的 `docs/` 发布；2026-12-18 仓库由 `blog` 改名）。**2026-11-11 由 Kit（assistant-agent）移交 Gatsby**，同日从「已退役子项目」名单里恢复为活跃。内容双通道：手写，加上从 social-agent 的 `docs/articles/` 每 10 分钟自动同步——**不看写完没写完**，源仓库什么状态博客就什么状态；同步产物带 `<!-- source: … -->` 标记，机器人跑完自检后直推 `main`（用过 `GITHUB_TOKEN` 建 PR 触发不了别的 workflow，所以不走 PR） |
 | quant-agent（Mark） | NewsScoreStudy | 私有子项目（2026-11-12 重新登记）；只列名与链接，不介绍内容 |
