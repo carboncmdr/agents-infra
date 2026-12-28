@@ -75,6 +75,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 
 /** footer 状态行的 key（多扩展共用 footer，各自占一段）。 */
 const STATUS_KEY = "agent-wait-banner";
+/** 任务明细小部件（编辑器下方，一行一个任务；setStatus 只有一行放不下明细）。 */
+const WIDGET_KEY = "agent-wait-banner-tasks";
 /** 其它扩展上报活动的 pi.events 事件名（载荷 { source, active }）。 */
 const ACTIVITY_EVENT = "agent-wait-banner:activity";
 /**
@@ -145,22 +147,25 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	const pendingLateWaits = new Map<string, { peer: string; since: number }>();
 	/** 外部上报的活跃活动来源 → 该来源的运行中任务数（未提供 count 时按 1 计）。 */
 	const activeSources = new Map<string, number>();
+	/** 各来源上报的具体任务标签（2026-12-28：footer 要能看出是什么任务）。 */
+	const sourceLabels = new Map<string, string[]>();
 	/** agent 是否在干活（agent_start..agent_settled 之间）。 */
 	let busy = false;
 	/** 最近一次事件里的 ctx（供事件总线回调与兜底轮询使用）。 */
 	let latestCtx: ExtensionContext | undefined;
 	/**
-	 * 其它仍在运行的 pi 会话数（tmux 会话 `pi-*`，排除 `pi-bg-*` 后台任务与自身所在会话）。
-	 * 2026-12-27 用户立：后台 pi-session 也要在 footer 下方提示，不再只数 backgroundRun 任务。
+	 * 其它仍在运行的 pi 会话（tmux 会话 `pi-*`，排除 `pi-bg-*` 后台任务与自身所在会话）。
+	 * 2026-12-27 用户立：后台 pi-session 也要提示；2026-12-28 再改：**要写出具体在干什么**，
+	 * 光报「pi session」不算任务——标签取该会话所在目录名（worktree / 项目名，和 worktree 命名同口径）。
 	 */
-	let backgroundSessions = 0;
+	let backgroundSessionItems: Array<{ session: string; label: string }> = [];
 
 	const hasActivity = (): boolean =>
 		pendingSends.size > 0 ||
 		pendingAsks.size > 0 ||
 		pendingLateWaits.size > 0 ||
 		activeSources.size > 0 ||
-		backgroundSessions > 0;
+		backgroundSessionItems.length > 0;
 
 	/** 运行中的后台任务数：外部上报的计数 + 未回信的 send 委派 + 阻塞中的 ask。 */
 	const runningTaskCount = (): number => {
@@ -188,11 +193,12 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			const named = `Waiting for ${peers.join(", ")} response...`;
 			taskPart = count > 0 ? `${named} (+${count} background ${count === 1 ? "task" : "tasks"})` : named;
 		}
+		const sessionCount = backgroundSessionItems.length;
 		const sessionPart =
-			backgroundSessions > 0
-				? backgroundSessions === 1
-					? "Background pi session running: 1."
-					: `Background pi sessions running: ${backgroundSessions}.`
+			sessionCount > 0
+				? sessionCount === 1
+					? "Background session running: 1. Please wait!"
+					: `Background sessions running: ${sessionCount}. Please wait!`
 				: "";
 		if (taskPart && sessionPart) return `${taskPart} ${sessionPart}`;
 		return taskPart || sessionPart;
@@ -205,8 +211,10 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 */
 	const refreshBackgroundSessions = async (): Promise<void> => {
 		try {
-			const r = await pi.exec("tmux", ["list-sessions", "-F", "#{session_name}"], { timeout: 5_000 });
-			const names =
+			const r = await pi.exec("tmux", ["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}"], {
+				timeout: 5_000,
+			});
+			const rows =
 				r.code === 0
 					? String(r.stdout ?? "")
 							.split("\n")
@@ -222,14 +230,48 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					// 忽略：取不到自身会话名就不排除
 				}
 			}
-			const count = names.filter((n) => n.startsWith("pi-") && !n.startsWith("pi-bg-") && n !== own).length;
-			if (count !== backgroundSessions) {
-				backgroundSessions = count;
+			const items: Array<{ session: string; label: string }> = [];
+			for (const row of rows) {
+				const [session, path] = row.split("\t");
+				if (!session || !session.startsWith("pi-") || session.startsWith("pi-bg-") || session === own) continue;
+				const folder = (path ?? "").split("/").filter(Boolean).pop() ?? "";
+				items.push({ session, label: folder || session });
+			}
+			items.sort((a, b) => a.label.localeCompare(b.label));
+			const changed =
+				items.length !== backgroundSessionItems.length ||
+				items.some((item, index) => item.session !== backgroundSessionItems[index]?.session);
+			if (changed) {
+				backgroundSessionItems = items;
 				refresh();
 			}
 		} catch {
 			// 防御性放行：统计失败不影响提醒本身
 		}
+	};
+
+	/**
+	 * 明细行（每行一个任务，2026-12-28 用户立）：
+	 * - 后台任务：`backgroundRun` 上报的标签（没有标签就用命令前 60 字）；
+	 * - 后台会话：该会话所在目录名（worktree / 项目名——和 worktree 命名同口径，能看出在干什么）。
+	 */
+	const taskDetailLines = (): string[] => {
+		const lines: string[] = [];
+		for (const [source, n] of activeSources) {
+			const labels = sourceLabels.get(source) ?? [];
+			if (labels.length > 0) {
+				for (const label of labels) lines.push(`Task: ${label}`);
+			} else {
+				lines.push(`Task: ${source} (${n})`);
+			}
+		}
+		for (const item of backgroundSessionItems) {
+			lines.push(`Session: ${item.label} (${item.session})`);
+		}
+		for (const wait of pendingLateWaits.values()) {
+			lines.push(`Waiting for ${wait.peer} response`);
+		}
+		return lines;
 	};
 
 	// 渲染 footer 状态：还有活动且会话静止 → 显示（主题红色字体）；否则清除（防御性：失败不抛）。
@@ -238,6 +280,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		try {
 			if (!hasActivity() || busy) {
 				latestCtx.ui.setStatus(STATUS_KEY, undefined);
+				try {
+					latestCtx.ui.setWidget(WIDGET_KEY, undefined);
+				} catch {
+					// 防御性放行
+				}
 				return;
 			}
 			// 2026-12-04 用户立：用红色字体替代红方块 emoji（方块太占空间）。
@@ -250,6 +297,14 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				// 主题不可用（非交互模式等）→ 纯文本
 			}
 			latestCtx.ui.setStatus(STATUS_KEY, painted);
+			// 2026-12-28 用户立：footer 要写清**具体是什么任务**（像分支 / worktree 命名那样能看出在干什么），
+			// 多个任务并行时一行一个。任务正文放在编辑器下方的小部件里（setStatus 只有一行）。
+			const lines = taskDetailLines();
+			try {
+				latestCtx.ui.setWidget(WIDGET_KEY, lines.length > 0 ? lines : undefined, { placement: "belowEditor" });
+			} catch {
+				// 小部件不可用（非 TUI 模式）→ 只有状态行
+			}
 		} catch {
 			// 防御性放行
 		}
@@ -468,13 +523,19 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	// ---- 外部活动上报（项目扩展的后台任务等） ----
 	pi.events.on(ACTIVITY_EVENT, (data: unknown) => {
 		try {
-			const d = data as { source?: unknown; active?: unknown; count?: unknown };
+			const d = data as { source?: unknown; active?: unknown; count?: unknown; labels?: unknown };
 			if (typeof d?.source !== "string" || !d.source || typeof d.active !== "boolean") return;
 			if (d.active) {
 				const n = typeof d.count === "number" && Number.isFinite(d.count) ? Math.floor(d.count) : 1;
 				activeSources.set(d.source, Math.max(1, n));
+				const labels = Array.isArray(d.labels)
+					? d.labels.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+					: [];
+				if (labels.length > 0) sourceLabels.set(d.source, labels);
+				else sourceLabels.delete(d.source);
 			} else {
 				activeSources.delete(d.source);
+				sourceLabels.delete(d.source);
 			}
 			refresh();
 		} catch {
@@ -488,7 +549,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		pendingAsks.clear();
 		pendingLateWaits.clear();
 		activeSources.clear();
-		backgroundSessions = 0;
+		sourceLabels.clear();
+		backgroundSessionItems = [];
 		busy = false;
 		seedLateWaitsFromHistory(ctx);
 		refresh(ctx);
