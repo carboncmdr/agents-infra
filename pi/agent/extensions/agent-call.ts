@@ -23,7 +23,7 @@
  *   PI_AGENT_BIN      启动新会话用的 pi 命令（默认 "pi"）
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve as pathResolve, sep } from "node:path";
 import { homedir } from "node:os";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -366,16 +366,19 @@ async function wakeSession(
 	const has = await pi.exec("tmux", ["has-session", "-t", tmuxSession], { signal, timeout: 5_000 });
 	if (has.code !== 0) {
 		const piBin = process.env.PI_AGENT_BIN ?? "pi";
+		// 2026-12-28 链条隔离：子会话用 PI_CHAIN_ROOT 继承本会话的 chain 根。
+		const chainEnv = myChainRoot ? `env PI_CHAIN_ROOT=${myChainRoot} ` : "";
 		const start = await pi.exec(
 			"tmux",
 			// `-a` 必带：子项目有 .pi/settings.json，会触发「信任本项目」判定；tmux 后台会话没有
 			// 人能应答信任提示，不带 -a 会卡死在提示上、永远不注册（2026-11-07 实测确认）。
-			["new-session", "-d", "-s", tmuxSession, "-c", expandDir(dir), `${piBin} -n ${name} -a`],
+			["new-session", "-d", "-s", tmuxSession, "-c", expandDir(dir), `${chainEnv}${piBin} -n ${name} -a`],
 			{ signal, timeout: 10_000 },
 		);
 		if (start.code !== 0) {
 			return { ok: false, detail: `启动 tmux 会话失败：${(start.stderr || start.stdout).trim().slice(0, 300)}` };
 		}
+		recordChainTmux(tmuxSession, myChainRoot);
 	}
 	for (let i = 1; i <= waitSeconds; i++) {
 		if (signal?.aborted) return { ok: false, detail: "已取消" };
@@ -387,10 +390,98 @@ async function wakeSession(
 	return { ok: false, detail: `等待 ${waitSeconds} 秒后「${name}」仍未注册到 intercom（可检查目标目录是否正确）` };
 }
 
+// ---------------------------------------------------------------------------
+// subagent chain（2026-12-28 用户立：链条隔离）
+//
+// 用户面对的是「前端 agent」（他自己开的那个 pi 会话）；前端 agent 发起/唤醒的会话属于
+// 同一个 subagent chain，chain 用来解决「用户给这个前端 agent 的那批任务」。不同前端的
+// chain 不能有交集——否则一个前端 agent 的任务会被另一个前端的 subagent 接手或汇报，
+// 用户侧看到的归属就乱了。所以：
+//   - 每个会话记录自己的 chain 根（`PI_CHAIN_ROOT` 环境变量继承；没有就是它自己，即前端）；
+//   - `agentCall` / `agentWake` 只能碰与自己同一个 chain 根的会话；
+//   - 新拉起的会话用 `PI_CHAIN_ROOT=<本会话的根>` 启动，天然加入本 chain。
+// 状态文件：~/.pi/agent/state/subagent-chains.json
+//   { "sessions": { "<sessionId>": { root, cwd, updatedAt } },
+//     "tmux": { "<tmux 会话名>": "<chain 根 sessionId>" } }
+// ---------------------------------------------------------------------------
+const CHAIN_STATE = join(homedir(), ".pi", "agent", "state", "subagent-chains.json");
+
+type ChainRecord = { root: string; cwd?: string; updatedAt: number };
+type ChainState = { sessions: Record<string, ChainRecord>; tmux: Record<string, string> };
+
+function readChainState(): ChainState {
+	try {
+		const raw = JSON.parse(readFileSync(CHAIN_STATE, "utf8")) as Partial<ChainState>;
+		return { sessions: raw.sessions ?? {}, tmux: raw.tmux ?? {} };
+	} catch {
+		return { sessions: {}, tmux: {} };
+	}
+}
+
+function writeChainState(state: ChainState): void {
+	try {
+		mkdirSync(join(homedir(), ".pi", "agent", "state"), { recursive: true });
+		writeFileSync(CHAIN_STATE, JSON.stringify(state, null, 2));
+	} catch {
+		// 状态写不进去不影响主流程：只是 chain 归属信息缺失
+	}
+}
+
+function recordChainSession(sessionId: string, root: string, cwd?: string): void {
+	if (!sessionId || !root) return;
+	const state = readChainState();
+	state.sessions[sessionId] = { root, cwd, updatedAt: Date.now() };
+	writeChainState(state);
+}
+
+function recordChainTmux(tmuxName: string, root: string): void {
+	if (!tmuxName || !root) return;
+	const state = readChainState();
+	state.tmux[tmuxName] = root;
+	writeChainState(state);
+}
+
+/** 本会话的 chain 根（session_start 时确定；工具调用时用于校验与拉起子会话）。 */
+let myChainRoot = "";
+let mySessionId = "";
+
+/** 目标的 chain 根：查不到记录时返回 undefined（视为新会话，可以拉进本 chain）。 */
+function chainRootOf(sessionId: string | undefined): string | undefined {
+	if (!sessionId) return undefined;
+	return readChainState().sessions[sessionId]?.root;
+}
+
+/** 跨 chain 拒绝文案；同 chain 或未知返回 undefined。 */
+function chainDenial(targetSessionId: string | undefined, targetLabel: string): string | undefined {
+	if (!myChainRoot || !targetSessionId) return undefined;
+	const root = chainRootOf(targetSessionId);
+	if (!root || root === myChainRoot) return undefined;
+	return (
+		`跨 subagent chain 被拒绝：「${targetLabel}」属于另一个 chain（根会话 ${root.slice(0, 8)}…），` +
+		`本会话的 chain 根是 ${myChainRoot.slice(0, 8)}…。\n` +
+		"2026-12-28 用户立规：不同前端 agent 的 subagent chain 不允许有交集——否则一个前端接的任务会被另一个前端的 subagent 接手，用户看不到一致的归属。\n" +
+		"要它干活，请让它的前端 agent（或该 chain 内的会话）自己去 call/wake；需要跨项目配合时走「call 该项目的负责人」那条既有路径。"
+	);
+}
+
 export default function agentCallExtension(pi: ExtensionAPI) {
 	// ---------------------------------------------------------------------------
 	// Outbox 通道：send 模式以「本会话」身份发送（pi-intercom 扩展 API）
 	// ---------------------------------------------------------------------------
+	// 记录本会话的 chain 归属（2026-12-28）：被别的会话用 PI_CHAIN_ROOT 拉起 → 继承它的根；
+	// 否则本会话就是自己 chain 的根（即用户直接开着的前端 agent）。
+	pi.on("session_start", async (_event, ctx) => {
+		try {
+			const id = String(ctx.sessionManager.getSessionId() ?? "");
+			if (!id) return;
+			mySessionId = id;
+			myChainRoot = (process.env.PI_CHAIN_ROOT ?? "").trim() || id;
+			recordChainSession(id, myChainRoot, process.cwd());
+		} catch {
+			// 防御性放行
+		}
+	});
+
 	const pendingOutbox = new Map<string, (result: OutboxResult) => void>();
 	pi.events.on(OUTBOX_RESULT_EVENT, (result: OutboxResult) => {
 		if (!result || typeof result.requestId !== "string") return;
@@ -499,6 +590,13 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 				const denial = checkCallPermission(target, name);
 				if (denial) return { content: [{ type: "text", text: `❌ ${denial}` }] };
 			}
+			try {
+				const online = findSession(await listSessions(pi, signal), name);
+				const chainDenied = chainDenial(online?.id, online?.name ?? name);
+				if (chainDenied) return { content: [{ type: "text", text: `❌ ${chainDenied}` }] };
+			} catch {
+				// 列不出来就交给后续唤醒流程处理
+			}
 			const wait = Math.min(Math.max(Number(params.wait_seconds ?? DEFAULT_WAIT_SECONDS), 3), 120);
 			try {
 				const r = await wakeSession(pi, name, dir, wait, signal);
@@ -543,6 +641,8 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 				const found = findSession(sessions, name);
 				// 呼叫许可（2026-12-18）：目标目录优先用调用方传的 dir，其次用在线会话自己的 cwd；
 				// 命名比对用「会话的真实名字」（按 session-id 呼叫时 requestedName 是 id，不能拿去比）。
+				const chainDenied = chainDenial(found?.id, found?.name ?? name);
+				if (chainDenied) return { content: [{ type: "text", text: `❌ ${chainDenied}` }] };
 				const targetDir = dir || found?.cwd;
 				if (targetDir) {
 					const target = checkSessionDir(targetDir);

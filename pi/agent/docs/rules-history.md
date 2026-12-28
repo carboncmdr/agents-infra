@@ -175,3 +175,4 @@ fork 项目最常见的两类法律事故：
 
 - **用户立规**：发版顺序应为「tag → 构建与测试全绿 → Release」。cmux r40 打 tag 后 build-macos / unit-tests 还在排队、`gh release view` 查无此 Release，就被汇报成「已发版」——顺序错了。
 - 已改：`skills/release/SKILL.md` 第 6.5 步「CI 门禁」（构建与测试 workflow 全部 success 之后才建 Release；workflow 自动建 Release 的项目其创建条件必须同时覆盖构建与测试；未全绿时汇报只能说「tag 已推、CI 进行中」）；`docs/workflows/release.md` 加同名一节；`AGENTS.md`「提交、发版与 CHANGELOG」加一条。
+  - 2026-12-28：用户立 subagent chain 隔离——前端 agent 各自的 subagent chain 不能有交集（跨链 call/wake 拒绝），footer 只显示本链的后台会话。背景：实测存在「Kit 把用户任务转给 background dev-agent（Atlas）执行」这种跨前端转派，用户看到的是「交给 A 的任务由 B 的前端汇报」，归属不一致。实现：`PI_CHAIN_ROOT` 继承 + `state/subagent-chains.json` + `agentCall/agentWake` 校验 + footer 过滤。
