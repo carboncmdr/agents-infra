@@ -475,7 +475,12 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			const id = String(ctx.sessionManager.getSessionId() ?? "");
 			if (!id) return;
 			mySessionId = id;
-			myChainRoot = (process.env.PI_CHAIN_ROOT ?? "").trim() || id;
+			const inherited = (process.env.PI_CHAIN_ROOT ?? "").trim();
+			// 2026-12-28 用户立：**chain 根只能是前端会话**。跑在 tmux 里（进程有 TMUX）却没继承到
+			// PI_CHAIN_ROOT 的会话，说明它是被某个会话下拉起的 subagent、只是没带上链信息——
+			// 这个时候不能把它自己当根（否则凭空多出一条假 chain），而是留空等归属解析。
+			const spawnedInTmux = Boolean(process.env.TMUX);
+			myChainRoot = inherited || (spawnedInTmux ? "" : id);
 			recordChainSession(id, myChainRoot, process.cwd());
 		} catch {
 			// 防御性放行
