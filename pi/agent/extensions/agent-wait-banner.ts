@@ -274,7 +274,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	const activeSources = new Map<string, number>();
 	/** 各来源上报的具体任务标签（2026-12-28：footer 要能看出是什么任务）。 */
 	const sourceLabels = new Map<string, string[]>();
-	/** 本会话的 subagent chain 根（2026-12-28 链条隔离：footer 只显示同 chain 的后台会话）。 */
+	/** 本会话的 subagent tree-root（2026-12-28 链条隔离：footer 只显示同 chain 的后台会话）。 */
 	let myChainRoot = "";
 	/** agent 是否在干活（agent_start..agent_settled 之间）。 */
 	let busy = false;
@@ -383,7 +383,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				candidates.push({ session, path: path ?? "" });
 			}
 			// 2026-12-28 用户立：**归属未登记 = 异常**，必须先明确归属、再按归属显示（不能「不确定就放行」）。
-			// 解析：tmux 名 `pi-<别名>` → intercom 会话列表里匹配别名拿 session id → 查它登记的 chain 根；
+			// 解析：tmux 名 `pi-<别名>` → intercom 会话列表里匹配别名拿 session id → 查它登记的 tree-root；
 			// 若它自己也没登记（功能上线前起好的历史会话）就当场补登记为「自己是根」（独立成链），写回状态并
 			// 给用户一条一次性说明；完全解析不出来的（没注册到 intercom）单独告警、暂不显示。
 			const unregistered = candidates.filter((c) => !state.tmux[c.session]);
@@ -425,7 +425,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					const fullId = fullSessionIdOf(match.id);
 					let root = state.sessions[fullId]?.root ?? "";
 					if (!root) {
-						// 没有登记 → 不能自己当根（chain 根只能是前端会话，2026-12-28 用户立）。
+						// 没有登记 → 不能自己当根（tree-root只能是前端会话，2026-12-28 用户立）。
 						// 改用**任务相似度**：拿它的任务指纹与已知前端会话（自己就是根的那些）比，
 						// 取相似度最高者；要求分数够高且与第二名有明显差距，否则仍判异常。
 						const targetTokens = taskTokensOf(fullId);
@@ -469,10 +469,10 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 						}
 						root = best.root;
 						state.sessions[fullId] = { root, cwd: candidate.path, updatedAt: Date.now() };
-						resolvedDetail.push(`${candidate.session} ↔ chain ${root.slice(0, 8)}…（${best.detail}）`);
+						resolvedDetail.push(`${candidate.session} ↔ tree ${root.slice(0, 8)}…（${best.detail}）`);
 					}
 					state.tmux[candidate.session] = root;
-					resolved.push(`${candidate.session} → ${root === myChainRoot ? "本 chain" : `chain ${root.slice(0, 8)}…`}`);
+					resolved.push(`${candidate.session} → ${root === myChainRoot ? "本 tree" : `tree ${root.slice(0, 8)}…`}`);
 				}
 				writeChainState(state);
 				if (resolved.length > 0 && latestCtx) {
@@ -495,7 +495,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 			}
 			const items: Array<{ session: string; label: string }> = [];
-			// chain 根只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
+			// tree-root只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
 			// 取各会话的 pi-intercom 状态（idle = 已完成，非 idle = 在跑）
 			const statusByCwd = new Map<string, string>();
 			try {
