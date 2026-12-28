@@ -71,7 +71,7 @@
  *      超时自动撤销（防「标记写漏或无法判断」时长期误报）。
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -79,15 +79,37 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 /** subagent chain 状态文件（agent-call.ts 写入；2026-12-28 链条隔离）。 */
 const CHAIN_STATE = join(homedir(), ".pi", "agent", "state", "subagent-chains.json");
 
-/** 读 tmux 会话名 → chain 根 的映射；读不到就当空（只影响 footer 归属显示）。 */
-function readChainTmuxRoots(): Record<string, string> {
+interface ChainStateFile {
+	sessions: Record<string, { root: string; cwd?: string; updatedAt: number }>;
+	tmux: Record<string, string>;
+}
+
+function readChainState(): ChainStateFile {
 	try {
-		const raw = JSON.parse(readFileSync(CHAIN_STATE, "utf8")) as { tmux?: Record<string, string> };
-		return raw.tmux ?? {};
+		const raw = JSON.parse(readFileSync(CHAIN_STATE, "utf8")) as Partial<ChainStateFile>;
+		return { sessions: raw.sessions ?? {}, tmux: raw.tmux ?? {} };
 	} catch {
-		return {};
+		return { sessions: {}, tmux: {} };
 	}
 }
+
+function writeChainState(state: ChainStateFile): void {
+	try {
+		writeFileSync(CHAIN_STATE, JSON.stringify(state, null, 2));
+	} catch {
+		// 写不进去只影响归属登记的持久化，不影响本次显示
+	}
+}
+
+/** pi-intercom CLI（与 agent-call.ts 同一探测顺序）。 */
+function findIntercomCli(): string {
+	const fromEnv = process.env.PI_INTERCOM_CLI;
+	if (fromEnv) return fromEnv;
+	const candidate = join(homedir(), ".pi", "agent", "npm", "node_modules", ".bin", "pi-intercom");
+	if (existsSync(candidate)) return candidate;
+	return "pi-intercom";
+}
+
 
 /** footer 状态行的 key（多扩展共用 footer，各自占一段）。 */
 const STATUS_KEY = "agent-wait-banner";
@@ -261,25 +283,77 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					// 忽略：取不到自身会话名就不排除
 				}
 			}
-			const items: Array<{ session: string; label: string }> = [];
-			const chainRoots = readChainTmuxRoots();
+			const state = readChainState();
+			const candidates: Array<{ session: string; path: string }> = [];
 			for (const row of rows) {
 				const [session, path, attachedRaw] = row.split("\t");
 				if (!session || !session.startsWith("pi-") || session.startsWith("pi-bg-") || session === own) continue;
-				// 2026-12-28 链条隔离：明确属于**别的** chain 的会话不显示（本 chain 与「尚未登记归属」的都显示）。
-				// 为什么对未登记的放行：chain 状态只在新会话启动/新拉起时写入，功能上线前就在跑的会话
-				// 没有记录；一律过滤会让 footer 直接变空（用户会以为后台全跑完了）。
-				const sessionRoot = chainRoots[session];
-				if (sessionRoot && myChainRoot && sessionRoot !== myChainRoot) continue;
-				// 2026-12-28 用户口径（最终版）：**「后台会话」= 用户在界面上看不到的会话**，
-				// 也就是跑在 tmux 里、没有任何 client 附着（没有前端渲染）的那些。
-				// 用户在 cmux 面板里开着的会话不在这个 socket 的 tmux 列表里，天然不会误报。
 				const attached = Number.parseInt(attachedRaw ?? "0", 10) || 0;
 				if (attached > 0) continue;
-				const branch = await currentBranch(path ?? "");
-				const folder = (path ?? "").split("/").filter(Boolean).pop() ?? "";
-				const label = branch ? `${folder || session} [${branch}]` : folder || session;
-				items.push({ session, label });
+				candidates.push({ session, path: path ?? "" });
+			}
+			// 2026-12-28 用户立：**归属未登记 = 异常**，必须先明确归属、再按归属显示（不能「不确定就放行」）。
+			// 解析：tmux 名 `pi-<别名>` → intercom 会话列表里匹配别名拿 session id → 查它登记的 chain 根；
+			// 若它自己也没登记（功能上线前起好的历史会话）就当场补登记为「自己是根」（独立成链），写回状态并
+			// 给用户一条一次性说明；完全解析不出来的（没注册到 intercom）单独告警、暂不显示。
+			const unregistered = candidates.filter((c) => !state.tmux[c.session]);
+			if (unregistered.length > 0) {
+				let listed: Array<{ name?: string; id?: string }> = [];
+				try {
+					const r = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 15_000 });
+					if (r.code === 0) {
+						listed =
+							(JSON.parse(String(r.stdout ?? "{}")) as { sessions?: Array<{ name?: string; id?: string }> })
+								.sessions ?? [];
+					}
+				} catch {
+					// 列不出来：本轮跳过，下一轮再试
+				}
+				const resolved: string[] = [];
+				const unresolved: string[] = [];
+				for (const candidate of unregistered) {
+					const alias = candidate.session.slice("pi-".length);
+					const match = listed.find((item) => item.name === alias || (item.id ?? "").startsWith(alias));
+					if (!match?.id) {
+						unresolved.push(candidate.session);
+						continue;
+					}
+					const root = state.sessions[match.id]?.root ?? match.id;
+					if (!state.sessions[match.id]) {
+						state.sessions[match.id] = { root, cwd: candidate.path, updatedAt: Date.now() };
+					}
+					state.tmux[candidate.session] = root;
+					resolved.push(`${candidate.session} → ${root === myChainRoot ? "本 chain" : `chain ${root.slice(0, 8)}…`}`);
+				}
+				writeChainState(state);
+				if (resolved.length > 0 && latestCtx) {
+					try {
+						latestCtx.ui.notify(`[chain] 已补齐 ${resolved.length} 个后台会话的归属：${resolved.join("；")}`, "info");
+					} catch {
+						// 通知失败不影响显示
+					}
+				}
+				if (unresolved.length > 0 && latestCtx) {
+					try {
+						latestCtx.ui.notify(
+							`[chain] 仍有 ${unresolved.length} 个后台会话无法解析归属（未注册到 intercom）：${unresolved.join("、")}`,
+							"warn",
+						);
+					} catch {
+						// 同上
+					}
+				}
+			}
+			const items: Array<{ session: string; label: string }> = [];
+			for (const candidate of candidates) {
+				const sessionRoot = state.tmux[candidate.session];
+				// 归属明确且不是本 chain → 按归属不显示（前端只该看到自己 chain 的 subagent）。
+				if (sessionRoot && myChainRoot && sessionRoot !== myChainRoot) continue;
+				if (!sessionRoot) continue; // 解析失败的已单独告警，等下一轮
+				const branch = await currentBranch(candidate.path);
+				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
+				const label = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
+				items.push({ session: candidate.session, label });
 			}
 			items.sort((a, b) => a.label.localeCompare(b.label));
 			const changed =
