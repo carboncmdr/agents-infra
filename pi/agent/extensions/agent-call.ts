@@ -367,7 +367,8 @@ async function wakeSession(
 	if (has.code !== 0) {
 		const piBin = process.env.PI_AGENT_BIN ?? "pi";
 		// 2026-12-28 链条隔离：子会话用 PI_CHAIN_ROOT 继承本会话的 chain 根。
-		const chainEnv = myChainRoot ? `env PI_CHAIN_ROOT=${myChainRoot} ` : "";
+		// session-tree（2026-12-28）：同样把树根带给子节点，跨机时可通过 SSH 环境变量透传。
+		const chainEnv = myChainRoot ? `env PI_CHAIN_ROOT=${myChainRoot} PI_TREE_ROOT=${myChainRoot} ` : "";
 		const start = await pi.exec(
 			"tmux",
 			// `-a` 必带：子项目有 .pi/settings.json，会触发「信任本项目」判定；tmux 后台会话没有
@@ -482,6 +483,18 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			const spawnedInTmux = Boolean(process.env.TMUX);
 			myChainRoot = inherited || (spawnedInTmux ? "" : id);
 			recordChainSession(id, myChainRoot, process.cwd());
+			// session-tree：每个节点登记自己所属的树根（root 唯一标定一棵树）
+			try {
+				const treeRoot = (process.env.PI_TREE_ROOT ?? "").trim() || id;
+				const dir = join(homedir(), ".pi", "agent", "state", "trees");
+				mkdirSync(dir, { recursive: true });
+				writeFileSync(
+					join(dir, `${id}.json`),
+					JSON.stringify({ root: treeRoot, cwd: process.cwd(), updatedAt: Date.now() }, null, 2),
+				);
+			} catch {
+				// 登记失败不影响会话
+			}
 		} catch {
 			// 防御性放行
 		}
