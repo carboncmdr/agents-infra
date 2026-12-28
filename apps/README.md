@@ -14,12 +14,12 @@ misconfigured, every agent running inside it is misconfigured too. Their configs
 here, one directory per app.
 
 **The live file in your home directory is the source of truth; the copy in this repository is
-a mirror.** `~/.config/ghostty/config` and `~/.config/cmux/*` are plain files the apps read and
+a mirror.** `~/.config/cmux/*` are plain files the app reads and
 write directly — nothing is symlinked, so no app can silently break the link with an atomic
 write. `apps/` in this repository is a snapshot you take after changing a setting, and the copy
 you deploy from on a new machine.
 
-Two apps today: **ghostty** (the terminal) and **cmux** (the terminal that runs agent panes).
+One app today: **light-cmux** (the terminal that runs agent panes; the app and its config directory are still called cmux).
 
 ## Where this lives
 
@@ -46,9 +46,6 @@ Neither half is edited in place: you change the live thing, then publish the mir
 ```
 apps/
 ├── mappings.conf           # mirror path → system path map (install / publish / check share it)
-├── ghostty/                # App: the Ghostty terminal
-│   ├── README.md           #   this directory's config is read by Ghostty only, see below
-│   └── config              #   mirror of ~/.config/ghostty/config
 ├── cmux/                   # App: the cmux terminal
 │   ├── README.md           #   ⚠️ since r21 cmux reads only its own terminal config, see below
 │   ├── cmux.json           #   mirror of ~/.config/cmux/cmux.json
@@ -67,14 +64,11 @@ Each config exists once as a live file on the machine; this table records who re
 
 | System file (authoritative) | Mirror in this repo | Read by | Notes |
 |---|---|---|---|
-| `~/.config/ghostty/config` | `ghostty/config` | **Ghostty only** | Terminal settings for Ghostty (theme, fonts, size, cursor, window geometry, Quick Terminal hotkey) |
 | `~/.config/cmux/config.ghostty` | `cmux/config.ghostty` | **cmux only** | cmux's own terminal config in Ghostty syntax — "Ghostty format" does not mean "Ghostty reads it". Since cmux v0.65.2.2-r21 cmux no longer reads `ghostty/config`; this file alone drives its look |
 | `~/.config/cmux/cmux.json` | `cmux/cmux.json` | **cmux only** | App-level settings; the settings UI reads and writes it |
 | the `com.cmuxterm.app` UserDefaults domain | `cmux/defaults.plist` | **cmux only** | Whitelisted preference snapshot; written back by `install.sh` |
 
-In one line: **no config file is shared between apps today.** cmux and Ghostty were fully
-decoupled in cmux v0.65.2.2-r21 (upstream Issue #70), so a look shared by both terminals has to
-be written twice, once per file.
+In one line: **light-cmux reads only `~/.config/cmux/config.ghostty`** — since cmux v0.65.2.2-r21 it is decoupled from Ghostty and no longer reads `~/.config/ghostty/config`. Ghostty's config is no longer mirrored as of 2026-12-28.
 
 ## Restoring on a new machine
 
@@ -90,16 +84,15 @@ Notes:
   so nothing is lost; files that already match are left alone.
 - It does not create symlinks. If it finds one (an older setup left it behind), it replaces it
   with a regular file.
-- Ghostty does not need to be installed first: since cmux v0.65.2.2-r21 cmux reads only its own
-  `~/.config/cmux/config.ghostty` and no longer depends on `~/.config/ghostty/config`.
+- No Ghostty setup is needed: since cmux v0.65.2.2-r21 light-cmux reads only its own
+  `~/.config/cmux/config.ghostty`.
 - If cmux is already running afterwards, run `cmux reload-config` once.
 
 ## Day-to-day maintenance
 
 | What changed | How it reaches the repo |
 |---|---|
-| Ghostty terminal settings (font, theme, cursor…) | Edit `~/.config/ghostty/config` → `./publish.sh` → commit |
-| cmux terminal settings (font, theme, cursor…) | Edit `~/.config/cmux/config.ghostty` → `cmux reload-config` → `./publish.sh` → commit. To keep both terminals identical, write the same value in both files |
+| cmux terminal settings (font, theme, cursor…) | Edit `~/.config/cmux/config.ghostty` → `cmux reload-config` → `./publish.sh` → commit |
 | Terminal options touched in the cmux settings UI | They land in `~/.config/cmux/config.ghostty` → `./publish.sh` |
 | Preferences in cmux.json / the UI | `./publish.sh` → commit |
 
@@ -129,7 +122,7 @@ way to publish or redeploy it. The cost is a manual `./publish.sh` after each ch
 
 ## What is and isn't backed up
 
-**Mirrored (configuration)**: `ghostty/config`, `cmux/cmux.json`, `cmux/config.ghostty`, and
+**Mirrored (configuration)**: `cmux/cmux.json`, `cmux/config.ghostty`, and
 the whitelisted `cmux/defaults.plist` entries (appearance mode, sidebar style, right panel
 mode, file explorer width, and so on).
 
@@ -143,11 +136,10 @@ non-empty `password` / `token` / `secret` / `apiKey` field (including `cmux.json
 
 ## Known gotchas
 
-- **Chinese text weight**: both `ghostty/config` and `cmux/config.ghostty` declare
-  `font-family = Menlo` followed by `font-family = PingFang SC`; neither line may be removed.
-  Without an explicit font-family fallback chain, cmux injects a CJK codepoint map that pins
-  Chinese to `PingFang SC Regular` — one weight lighter than Ghostty. Declaring the chain
-  suppresses the injection. See `ghostty/README.md` and `cmux/README.md`.
+- **Chinese text weight**: `cmux/config.ghostty` declares `font-family = Menlo` followed by
+  `font-family = PingFang SC`; neither line may be removed. Without an explicit font-family
+  fallback chain, cmux injects a CJK codepoint map that pins Chinese to `PingFang SC Regular`.
+  Declaring the chain suppresses the injection. See `cmux/README.md`.
 - **Permissions**: `cmux.json` may hold the control socket password, so `mappings.conf` keeps it
   at 600 — `install.sh` applies that mode to the live file, and the mirror copy inherits it.
 - **Don't write from two machines at once**: run git write operations on one machine at a
