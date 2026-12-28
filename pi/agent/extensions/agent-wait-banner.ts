@@ -622,7 +622,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			latestCtx.ui.setStatus(STATUS_KEY, undefined);
 			try {
 				latestCtx.ui.setWidget(WIDGET_KEY, painted.length > 0 ? painted : undefined, {
-					placement: "belowEditor",
+					placement: "aboveEditor",
 				});
 			} catch {
 				// 小部件不可用（非 TUI 模式）→ 退回 footer 状态行，保证提醒不丢
