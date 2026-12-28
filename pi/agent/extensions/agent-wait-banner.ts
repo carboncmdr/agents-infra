@@ -607,20 +607,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					painted.push(text);
 				}
 			}
-			// 已完成的会话单独一段，绿色（2026-12-28 用户立）
-			const completedLines = backgroundSessionItems
-				.filter((item) => completedSessionNames.has(item.session))
-				.map((item) => `✅ ${item.label} (${item.session})`);
-			if (completedLines.length > 0) {
-				const header = `Completed: ${completedLines.length} session(s)`;
-				for (const line of [header, ...completedLines]) {
-					try {
-						painted.push(latestCtx!.ui.theme.fg("success", line));
-					} catch {
-						painted.push(line);
-					}
-				}
-			}
+			// 2026-12-28 用户立：已完成的后台会话**不在 footer 展示**（长期占空间）；
+			// 任务完成后靠「分支 push 到 GitHub 留存 → 本地 worktree 与分支清理」回溯排查。
 			} catch {
 				// 主题不可用（非交互模式等）→ 纯文本
 			}

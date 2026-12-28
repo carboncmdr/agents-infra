@@ -3,6 +3,15 @@
 > 本文件是全局 `~/.pi/agent/AGENTS.md` 的按需细则：agentCall、Leader / Worker、跨会话委派、会话收尾检查。
 > 触发条件与红线留在 AGENTS.md；执行对应操作时读本文件。工具强制常驻，不因细则移出而放松。
 
+### 任务完成后：分支 push 留存、本地 worktree 与分支清理（2026-12-28 用户立）
+
+任务做完不再长驻本地：**把分支推到 GitHub 留存（可回溯排查）→ 删本地 worktree 与本地分支**，远端分支保留。
+
+- 合并 PR 时**不要**顺手删远端分支（`gh pr merge --delete-branch` 的远端部分需避免，或合并后从本地重新推一份留存）——远端分支是唯一的回溯凭据。
+- 本地清理：`git -C <主工作区> worktree remove <worktree>` + `git branch -D <分支>`；清理前确认该分支已 push 且工作区干净。
+- footer 不再展示「已完成」的后台会话（长期占空间）：任务完成即视为可回收，回溯查 GitHub。
+- 未完成 / 被暂停的任务保留 worktree，并在收尾汇报里说明原因。
+
 ### subagent chain 隔离：不同前端 agent 的链条不允许有交集（2026-12-28 用户立，工具强制）
 
 用户面对的是**前端 agent**（他自己开着的那个 pi 会话）。前端 agent 发起 / 唤醒的会话构成它的 **subagent chain**，一条 chain 对应「用户交给这个前端 agent 的那批任务」。
