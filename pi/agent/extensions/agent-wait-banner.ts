@@ -567,10 +567,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				lines.push(`Task: ${source} (${n})`);
 			}
 		}
-		for (const item of backgroundSessionItems) {
-			if (completedSessionNames.has(item.session)) continue; // 已完成的进 Completed 段
-			lines.push(`⏳ ${item.label} (${item.session})`);
-		}
+
 		for (const wait of pendingLateWaits.values()) {
 			lines.push(`Waiting for ${wait.peer} response`);
 		}
@@ -600,6 +597,16 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			try {
 				// 2026-12-04 用户立：用红色字体替代红方块 emoji；2026-12-28：整块（含汇总行）都用红色。
 				painted = lines.map((line) => latestCtx!.ui.theme.fg("error", line));
+			// 正在运行的后台会话：橙色（2026-12-28 用户立）
+			for (const item of backgroundSessionItems) {
+				if (completedSessionNames.has(item.session)) continue;
+				const text = `⏳ ${item.label} (${item.session})`;
+				try {
+					painted.push(latestCtx!.ui.theme.fg("warning", text));
+				} catch {
+					painted.push(text);
+				}
+			}
 			// 已完成的会话单独一段，绿色（2026-12-28 用户立）
 			const completedLines = backgroundSessionItems
 				.filter((item) => completedSessionNames.has(item.session))
