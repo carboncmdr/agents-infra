@@ -565,9 +565,9 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		for (const [source, n] of activeSources) {
 			const labels = sourceLabels.get(source) ?? [];
 			if (labels.length > 0) {
-				for (const label of labels) lines.push(`- Task: ${label}`);
+				for (const label of labels) lines.push(`-> Task: ${label}`);
 			} else {
-				lines.push(`- Task: ${source} (${n})`);
+				lines.push(`-> Task: ${source} (${n})`);
 			}
 		}
 
@@ -607,7 +607,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 正在运行的后台会话：橙色（2026-12-28 用户立）
 			for (const item of backgroundSessionItems) {
 				if (completedSessionNames.has(item.session)) continue;
-				const text = `- ${item.label} (${item.session})`;
+				const text = `-> ${item.label} (${item.session})`;
 				try {
 					painted.push(latestCtx!.ui.theme.fg("warning", text));
 				} catch {
