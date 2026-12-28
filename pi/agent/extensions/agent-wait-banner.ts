@@ -287,23 +287,24 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 				return;
 			}
-			// 2026-12-04 用户立：用红色字体替代红方块 emoji（方块太占空间）。
-			// 优先取主题的 error 色（各主题下均为警示红）；主题不可用时退回纯文本。
-			const text = bannerText();
-			let painted: string = text;
+			// 2026-12-28 用户立（第三条）：汇总行不再单独占 footer，而是**作为明细块的第一行**，
+			// 明细每行都用红色；footer 状态行本身清空。渲染顺序：汇总 → Task/Session/等待 明细。
+			const lines = [bannerText(), ...taskDetailLines()].filter((line) => line.trim().length > 0);
+			let painted: string[] = lines;
 			try {
-				painted = latestCtx.ui.theme.fg("error", text);
+				// 2026-12-04 用户立：用红色字体替代红方块 emoji；2026-12-28：整块（含汇总行）都用红色。
+				painted = lines.map((line) => latestCtx!.ui.theme.fg("error", line));
 			} catch {
 				// 主题不可用（非交互模式等）→ 纯文本
 			}
-			latestCtx.ui.setStatus(STATUS_KEY, painted);
-			// 2026-12-28 用户立：footer 要写清**具体是什么任务**（像分支 / worktree 命名那样能看出在干什么），
-			// 多个任务并行时一行一个。任务正文放在编辑器下方的小部件里（setStatus 只有一行）。
-			const lines = taskDetailLines();
+			latestCtx.ui.setStatus(STATUS_KEY, undefined);
 			try {
-				latestCtx.ui.setWidget(WIDGET_KEY, lines.length > 0 ? lines : undefined, { placement: "belowEditor" });
+				latestCtx.ui.setWidget(WIDGET_KEY, painted.length > 0 ? painted : undefined, {
+					placement: "belowEditor",
+				});
 			} catch {
-				// 小部件不可用（非 TUI 模式）→ 只有状态行
+				// 小部件不可用（非 TUI 模式）→ 退回 footer 状态行，保证提醒不丢
+				latestCtx.ui.setStatus(STATUS_KEY, painted[0] ?? "");
 			}
 		} catch {
 			// 防御性放行
