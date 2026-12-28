@@ -118,7 +118,7 @@ async function spawnEvidence(
 ): Promise<boolean> {
 	const file = sessionFileOf(frontEndId);
 	if (!file) return false;
-	const patterns = [`new-session[^\n]*-s pi-${alias}([^a-zA-Z0-9-]|$)`, `"name"\s*:\s*"${alias}"`];
+	const patterns = [`new-session.*-s pi-${alias}([^a-zA-Z0-9-]|$)`, `"name"\s*:\s*"${alias}"`];
 	for (const pattern of patterns) {
 		try {
 			const r = await pi.exec("grep", ["-qE", pattern, file], { timeout: 5_000 });
@@ -910,6 +910,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		seedLateWaitsFromHistory(ctx);
 		refresh(ctx);
 		void refreshBackgroundSessions();
+		setTimeout(() => void refreshBackgroundSessions(), 1_000);
 	});
 
 	// 兜底轮询：等待期间没有任何事件、回信悄悄到达时也能及时清窗（30 秒一次，开销可忽略）。
@@ -917,7 +918,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		const timer = setInterval(() => {
 			refresh();
 			void refreshBackgroundSessions();
-		}, 30_000);
+		}, 5_000);
 		(timer as { unref?: () => void }).unref?.();
 	} catch {
 		// 防御性放行
