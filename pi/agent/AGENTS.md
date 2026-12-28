@@ -223,7 +223,7 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 
 - **工作流与终端解耦**：全部工作流功能在 Ghostty 与 cmux 里都能正常运行，**pi 扩展一律不开 cmux 面板**（`/turn-diff` 的 `view` / `render` 都在会话里以文本给出，任何终端行为一致）；cmux 专属的视觉/布局操作做成 **cmux 自己的 CLI 子命令**（如搬 tab 进新分屏用 `cmux split-move`，不再有 pi 斜杠命令）——**不允许出现「没有 cmux 就报错停摆」的功能**。
 - **禁止主动启动或驱动 VSCode**：不执行 `code .` / `code <文件>` / `code --install-extension` / `code --folder-uri` / `codef`（全屏打开 VSCode 的 CLI），不用 `open` 开 VSCode 窗口。要用户「自己看一眼」时，给的是 **Ghostty / cmux 里的操作路径**；说「你在 VSCode 里确认一下」属违规。
-- **配置镜像**：`~/.config/ghostty/config` 与 `~/.config/cmux/*` 的镜像在 `agents-infra/apps/`（权威源是 `~/.config/…`，改完设置跑 `apps/publish.sh` 收集、`apps/check.sh` 校验）。
+- **配置镜像**：`~/.config/cmux/*`（light-cmux）的镜像在 `agents-infra/apps/`（权威源是 `~/.config/…`，改完设置跑 `apps/publish.sh` 收集、`apps/check.sh` 校验）。Ghostty 自身的配置自 2026-12-28 起不再镜像。
 - **Orca 已弃用（2026-12-27 用户决定，后续卸载）**：不再使用 Orca，工作流不依赖它（Orca 相关扩展已停用、定时巡检派发已恢复为 launchd 直起 pi 会话）。
 
 > 完整细则：`~/.pi/agent/docs/operations/tools.md`（「工作环境：Ghostty + cmux」节）。工具强制：`vscode-retire-guard.ts`（拦启动 VSCode）。
