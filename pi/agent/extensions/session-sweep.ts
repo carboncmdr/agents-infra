@@ -113,9 +113,23 @@ function sweep(args: string[]): SweepResult | null {
 }
 
 export default function (pi: ExtensionAPI) {
-	pi.on("agent_settled", async (_event, _ctx) => {
+	pi.on("agent_settled", async (_event, ctx) => {
 		try {
 			if (!existsSync(SWEEPER)) return;
+
+			// session-tree 边界（2026-12-28 用户立）：只自动清理本会话所在 session-tree 的节点；
+			// 其它 tree 的节点与「未归属」会话一律不动。
+			let treeRoot = "__unknown__";
+			try {
+				const id = String(ctx.sessionManager.getSessionId() ?? "");
+				const treeFile = join(homedir(), ".pi", "agent", "state", "trees", `${id}.json`);
+				if (existsSync(treeFile)) {
+					treeRoot = String(JSON.parse(readFileSync(treeFile, "utf8")).root ?? "__unknown__");
+				}
+			} catch {
+				// 解析不到 tree-root → __unknown__，下面脚本就会跳过全部候选，宁可不杀。
+			}
+			const treeArgs = ["--only-tree-root", treeRoot];
 
 			// 全局节流：10 分钟内只巡视一次
 			const now = Math.floor(Date.now() / 1000);
@@ -128,13 +142,13 @@ export default function (pi: ExtensionAPI) {
 			writeFileSync(STAMP, String(now));
 
 			// ① 明显僵尸：直接清（脚本内部每批最多 3 个，其余 deferred）
-			const zombies = sweep(["--idle-min", String(AUTO_KILL_IDLE_MIN), "--kill", "--json"]);
+			const zombies = sweep(["--idle-min", String(AUTO_KILL_IDLE_MIN), "--kill", "--json", ...treeArgs]);
 			if (zombies?.refused) {
 				log(`REFUSED autokill: ${zombies.refused}`);
 			}
 
 			// ② 30 分钟 – 6 小时：只列清单，不自动杀
-			const pending = sweep(["--idle-min", String(NOTIFY_IDLE_MIN), "--json"]);
+			const pending = sweep(["--idle-min", String(NOTIFY_IDLE_MIN), "--json", ...treeArgs]);
 
 			const killed = zombies?.killed ?? [];
 			const deferred = zombies?.deferred ?? [];

@@ -201,6 +201,7 @@ def main() -> int:
     ap.add_argument("--kill", action="store_true", help="真关闭候选会话（默认只列出）")
     ap.add_argument("--kill-unknown", action="store_true", help="连「匹配不到记录文件」的也清（默认不动）")
     ap.add_argument("--exclude", default="", help="逗号分隔的白名单，排除这些会话")
+    ap.add_argument("--only-tree-root", default="", help="只允许清理该 session-tree 的节点（不给则不限；未归属节点永不自动清）")
     ap.add_argument("--json", action="store_true", help="输出 JSON")
     ap.add_argument("--force", action="store_true",
                     help="绕开批量 / 低阈值安全阀（2026-10-04 事故后加，非不得已不要用）")
@@ -208,13 +209,29 @@ def main() -> int:
 
     exclude = {s.strip() for s in args.exclude.split(",") if s.strip()}
     rows = collect()
+    # session-tree 边界（2026-12-28 用户立）：cleanup 只许清本 tree 自己拉起的节点；
+    # 其它 tree 的节点绝不碰，解析不出 tree-root 的「未归属」会话也绝不自动清。
+    trees_dir = os.path.expanduser("~/.pi/agent/state/trees")
+    for r in rows:
+        r["tree_root"] = None
+        fname = r.get("file") or ""
+        if "_" in fname:
+            sid = fname.rsplit("_", 1)[1].removesuffix(".jsonl")
+            try:
+                import json as _json
+                with open(os.path.join(trees_dir, f"{sid}.json")) as fh:
+                    r["tree_root"] = _json.load(fh).get("root")
+            except Exception:
+                pass
     if not rows:
         print("没有正在运行的后台 pi 会话。")
         return 0
 
     candidates, skipped = [], []
     for r in rows:
-        if r["session"] in exclude:
+        if args.only_tree_root and (not r.get("tree_root") or r["tree_root"] != args.only_tree_root):
+            skipped.append((r, "不属本 session-tree（或未归属），不自动清理"))
+        elif r["session"] in exclude:
             skipped.append((r, "在排除名单里"))
         elif r["attached"] > 0:
             skipped.append((r, "有人在看（有 tmux 客户端附着）"))
