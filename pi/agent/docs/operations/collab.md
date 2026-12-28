@@ -21,7 +21,7 @@
 
 ### session-tree：前端会话为根节点的会话树（2026-12-28 用户重新梳理；取代 subagent chain 的说法）
 
-用户直接交互、**在前端渲染的那个 pi-session 是这棵树的 root node**；由树里任意节点（含 root）拉起的其它 pi-session（后端运行、前端不渲染 / headless）都是这棵树的后续节点，层级不限、数量不限。
+术语：树根称 **tree-root**（不再叫 chain root；环境变量 `PI_TREE_ROOT`，旧名 `PI_CHAIN_ROOT` 仅作兼容）。用户直接交互、**在前端渲染的那个 pi-session 是这棵树的 tree-root（root node）**；由树里任意节点（含 root）拉起的其它 pi-session（后端运行、前端不渲染 / headless）都是这棵树的后续节点，层级不限、数量不限。
 
 - **同一棵树**：任意节点都可以 `agentCall` / `agentWake` 树内已有的任意节点，或拉起新节点（新节点自动入同一棵树）；可以跨机器（本机资源不够时在别的可用机器拉起，仍属同一棵树）。
 - **树间隔离**：**不能呼叫 / 唤醒其它 tree 的任意节点**。树由 root 唯一标定（root 就是那个前端渲染、与用户交互的 pi-session）。理由：用户交给某个前端会话的任务集合，汇报也必须回到同一个前端，否则任务归属混乱。

@@ -366,7 +366,7 @@ async function wakeSession(
 	const has = await pi.exec("tmux", ["has-session", "-t", tmuxSession], { signal, timeout: 5_000 });
 	if (has.code !== 0) {
 		const piBin = process.env.PI_AGENT_BIN ?? "pi";
-		// 2026-12-28 链条隔离：子会话用 PI_CHAIN_ROOT 继承本会话的 chain 根。
+		// 2026-12-28 链条隔离：子会话用 PI_CHAIN_ROOT 继承本会话的 tree-root。
 		// session-tree（2026-12-28）：同样把树根带给子节点，跨机时可通过 SSH 环境变量透传。
 		const chainEnv = myChainRoot ? `env PI_CHAIN_ROOT=${myChainRoot} PI_TREE_ROOT=${myChainRoot} ` : "";
 		const start = await pi.exec(
@@ -398,12 +398,12 @@ async function wakeSession(
 // 同一个 subagent chain，chain 用来解决「用户给这个前端 agent 的那批任务」。不同前端的
 // chain 不能有交集——否则一个前端 agent 的任务会被另一个前端的 subagent 接手或汇报，
 // 用户侧看到的归属就乱了。所以：
-//   - 每个会话记录自己的 chain 根（`PI_CHAIN_ROOT` 环境变量继承；没有就是它自己，即前端）；
-//   - `agentCall` / `agentWake` 只能碰与自己同一个 chain 根的会话；
-//   - 新拉起的会话用 `PI_CHAIN_ROOT=<本会话的根>` 启动，天然加入本 chain。
+//   - 每个会话记录自己的 tree-root（`PI_CHAIN_ROOT` 环境变量继承；没有就是它自己，即前端）；
+//   - `agentCall` / `agentWake` 只能碰与自己同一个 tree-root的会话；
+//   - 新拉起的会话用 `PI_CHAIN_ROOT=<本会话的根>` 启动，天然加入本 tree。
 // 状态文件：~/.pi/agent/state/subagent-chains.json
 //   { "sessions": { "<sessionId>": { root, cwd, updatedAt } },
-//     "tmux": { "<tmux 会话名>": "<chain 根 sessionId>" } }
+//     "tmux": { "<tmux 会话名>": "<tree-root sessionId>" } }
 // ---------------------------------------------------------------------------
 const CHAIN_STATE = join(homedir(), ".pi", "agent", "state", "subagent-chains.json");
 
@@ -424,7 +424,7 @@ function writeChainState(state: ChainState): void {
 		mkdirSync(join(homedir(), ".pi", "agent", "state"), { recursive: true });
 		writeFileSync(CHAIN_STATE, JSON.stringify(state, null, 2));
 	} catch {
-		// 状态写不进去不影响主流程：只是 chain 归属信息缺失
+		// 状态写不进去不影响主流程：只是 tree 归属信息缺失
 	}
 }
 
@@ -442,26 +442,26 @@ function recordChainTmux(tmuxName: string, root: string): void {
 	writeChainState(state);
 }
 
-/** 本会话的 chain 根（session_start 时确定；工具调用时用于校验与拉起子会话）。 */
+/** 本会话的 tree-root（session_start 时确定；工具调用时用于校验与拉起子会话）。 */
 let myChainRoot = "";
 let mySessionId = "";
 /** 本会话所在的 session-tree 根（2026-12-28）。 */
 let myTreeRoot = "";
 
-/** 目标的 chain 根：查不到记录时返回 undefined（视为新会话，可以拉进本 chain）。 */
+/** 目标的 tree-root：查不到记录时返回 undefined（视为新会话，可以拉进本 tree）。 */
 function chainRootOf(sessionId: string | undefined): string | undefined {
 	if (!sessionId) return undefined;
 	return readChainState().sessions[sessionId]?.root;
 }
 
-/** 跨 chain 拒绝文案；同 chain 或未知返回 undefined。 */
+/** 跨 tree 拒绝文案；同 chain 或未知返回 undefined。 */
 function chainDenial(targetSessionId: string | undefined, targetLabel: string): string | undefined {
 	if (!myChainRoot || !targetSessionId) return undefined;
 	const root = chainRootOf(targetSessionId);
 	if (!root || root === myChainRoot) return undefined;
 	return (
-		`跨 subagent chain 被拒绝：「${targetLabel}」属于另一个 chain（根会话 ${root.slice(0, 8)}…），` +
-		`本会话的 chain 根是 ${myChainRoot.slice(0, 8)}…。\n` +
+		`跨 session-tree 被拒绝：「${targetLabel}」属于另一个 chain（根会话 ${root.slice(0, 8)}…），` +
+		`本会话的 tree-root是 ${myChainRoot.slice(0, 8)}…。\n` +
 		"2026-12-28 用户立规：不同前端 agent 的 subagent chain 不允许有交集——否则一个前端接的任务会被另一个前端的 subagent 接手，用户看不到一致的归属。\n" +
 		"要它干活，请让它的前端 agent（或该 chain 内的会话）自己去 call/wake；需要跨项目配合时走「call 该项目的负责人」那条既有路径。"
 	);
@@ -549,7 +549,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 		}
 	});
 
-	// 记录本会话的 chain 归属（2026-12-28）：被别的会话用 PI_CHAIN_ROOT 拉起 → 继承它的根；
+	// 记录本会话的 tree 归属（2026-12-28）：被别的会话用 PI_CHAIN_ROOT 拉起 → 继承它的根；
 	// 否则本会话就是自己 chain 的根（即用户直接开着的前端 agent）。
 	pi.on("session_start", async (_event, ctx) => {
 		try {
@@ -557,7 +557,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 			if (!id) return;
 			mySessionId = id;
 			const inherited = (process.env.PI_CHAIN_ROOT ?? "").trim();
-			// 2026-12-28 用户立：**chain 根只能是前端会话**。跑在 tmux 里（进程有 TMUX）却没继承到
+			// 2026-12-28 用户立：**tree-root只能是前端会话**。跑在 tmux 里（进程有 TMUX）却没继承到
 			// PI_CHAIN_ROOT 的会话，说明它是被某个会话下拉起的 subagent、只是没带上链信息——
 			// 这个时候不能把它自己当根（否则凭空多出一条假 chain），而是留空等归属解析。
 			const spawnedInTmux = Boolean(process.env.TMUX);
