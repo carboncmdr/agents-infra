@@ -315,13 +315,16 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 * 光报「pi session」不算任务——标签取该会话所在目录名（worktree / 项目名，和 worktree 命名同口径）。
 	 */
 	let backgroundSessionItems: Array<{ session: string; label: string }> = [];
+	/** 归属解析不出来的后台会话（作为异常重点汇报，绝不混进「本前端的会话」列表）。 */
+	let backgroundChainAnomalies: string[] = [];
 
 	const hasActivity = (): boolean =>
 		pendingSends.size > 0 ||
 		pendingAsks.size > 0 ||
 		pendingLateWaits.size > 0 ||
 		activeSources.size > 0 ||
-		backgroundSessionItems.length > 0;
+		backgroundSessionItems.length > 0 ||
+		backgroundChainAnomalies.length > 0;
 
 	/** 运行中的后台任务数：外部上报的计数 + 未回信的 send 委派 + 阻塞中的 ask。 */
 	const runningTaskCount = (): number => {
@@ -567,6 +570,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 			}
 			const items: Array<{ session: string; label: string }> = [];
+			const chainAnomalies: string[] = [];
 			for (const candidate of candidates) {
 				const sessionRoot = state.tmux[candidate.session];
 				if (!sessionRoot) continue; // 解析失败的已单独告警，等下一轮
@@ -575,14 +579,24 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				// 只隐藏「确实属于另一个**前端**」的会话；上溯落在 tmux 起的会话上说明链条本身没有前端
 				// 根（历史遗留 / 拉起时没带 PI_CHAIN_ROOT）→ 归为「未归属」照常显示，别让用户看不到。
 				const isRealFrontEnd = !tmuxHostedIds.has(top);
-				if (!belongsToMe && isRealFrontEnd && myChainRoot) continue;
+				// 2026-12-28 用户立：**出现在 footer 就等于声明「归属本前端」**——未归属的会话不能混在
+				// 会话列表里，而是单独作为**异常**重点汇报（明细块顶部一行 + 通知）。
+				if (!belongsToMe) {
+					chainAnomalies.push(candidate.session);
+					continue;
+				}
 				const branch = await currentBranch(candidate.path);
 				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
-				const base = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
-				const label = belongsToMe ? base : `未归属 · ${base}`;
-				items.push({ session: candidate.session, label });
+				items.push({
+					session: candidate.session,
+					label: branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session,
+				});
 			}
 			items.sort((a, b) => a.label.localeCompare(b.label));
+			chainAnomalies.sort();
+			backgroundChainAnomalies = chainAnomalies;
+			// 异常也必须影响刷新判断：否则「只剩异常」时状态不会更新
+			if (chainAnomalies.length > 0) refresh();
 			const changed =
 				items.length !== backgroundSessionItems.length ||
 				items.some((item, index) => item.session !== backgroundSessionItems[index]?.session);
@@ -609,6 +623,12 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			} else {
 				lines.push(`Task: ${source} (${n})`);
 			}
+		}
+		if (backgroundChainAnomalies.length > 0) {
+			// 重点汇报：这些后台会话的归属解析不出来，不能当成「本前端的会话」显示
+			lines.push(
+				`Chain anomaly: ${backgroundChainAnomalies.length} background session(s) without a resolved owner — ${backgroundChainAnomalies.join(", ")}`,
+			);
 		}
 		for (const item of backgroundSessionItems) {
 			lines.push(`Session: ${item.label} (${item.session})`);
@@ -906,6 +926,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			myChainRoot = "";
 		}
 		backgroundSessionItems = [];
+		backgroundChainAnomalies = [];
 		busy = false;
 		seedLateWaitsFromHistory(ctx);
 		refresh(ctx);
