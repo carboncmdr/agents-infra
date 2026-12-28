@@ -222,9 +222,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 
 	const refreshBackgroundSessions = async (): Promise<void> => {
 		try {
-			const r = await pi.exec("tmux", ["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}"], {
-				timeout: 5_000,
-			});
+			const r = await pi.exec(
+				"tmux",
+				["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}\t#{session_attached}"],
+				{ timeout: 5_000 },
+			);
 			const rows =
 				r.code === 0
 					? String(r.stdout ?? "")
@@ -243,12 +245,14 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			}
 			const items: Array<{ session: string; label: string }> = [];
 			for (const row of rows) {
-				const [session, path] = row.split("\t");
+				const [session, path, attachedRaw] = row.split("\t");
 				if (!session || !session.startsWith("pi-") || session.startsWith("pi-bg-") || session === own) continue;
-				// 2026-12-28 用户追加口径：只有「在干具体任务」的会话才算——停在主工作区
-				// main 分支的会话（agentLeader / projLeader 之类的控制会话）不算任务，不列进来。
+				// 2026-12-28 用户口径（最终版）：**「后台会话」= 用户在界面上看不到的会话**，
+				// 也就是跑在 tmux 里、没有任何 client 附着（没有前端渲染）的那些。
+				// 用户在 cmux 面板里开着的会话不在这个 socket 的 tmux 列表里，天然不会误报。
+				const attached = Number.parseInt(attachedRaw ?? "0", 10) || 0;
+				if (attached > 0) continue;
 				const branch = await currentBranch(path ?? "");
-				if (branch === "main" || branch === "master") continue;
 				const folder = (path ?? "").split("/").filter(Boolean).pop() ?? "";
 				const label = branch ? `${folder || session} [${branch}]` : folder || session;
 				items.push({ session, label });
