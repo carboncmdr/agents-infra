@@ -204,7 +204,7 @@ def _repo_slug(d):
     """从 origin remote 反解 owner/repo，供 gh 的 `-R` 用。
 
     为什么不靠 gh 自己解析（2026-11-17）：仓库同时有 origin 与 upstream 两个 remote 时
-    （cmux 即如此：origin=carboncmdr/cmux、upstream=manaflow-ai/cmux），gh 不按 origin 认，
+    （cmux 即如此：origin=carboncmdr/light-cmux、upstream=manaflow-ai/cmux），gh 不按 origin 认，
     实测把本仓库解析成上游 manaflow-ai/cmux——于是 `gh release view v0.65.2.2-r25`
     去上游查、得到 not found，把**已经发布且有产物**的 r25 报成「未发布」。
     显式钉住 origin 才是本仓库自己的发版状态。

@@ -212,7 +212,7 @@ commit message、PR title / body、Issue 文本都是**公开文本**——commi
    - **触发 / 前置**：项目根有 `VERSION` 文件 + 有 `origin` 指向 `github.com` + `gh` 已认证（`gh auth status`）+ 第 8 步 push 成功。任一不满足 → 跳过、不记录（如「无 `VERSION` / 无 GitHub remote / push 未成功，跳过版本滞后检测」）。
    - **检测逻辑**：
      1. 读 `VERSION` 取基准版本号（trim 首尾空白 / 换行），如 `2.1.0`。
-     2. 查该版本**是否已在 GitHub Release 发布**：先 `gh release view "v<版本>" -R <origin 的 owner/repo>`（仓库惯用 `v` 前缀 tag）；提示 not found 则再试不带 `v` 的 `gh release view "<版本>" -R <owner>/<repo>`。任一能查到 → 该版本已发布；都查不到 → **未发布，版本未滞后**（`VERSION` 指向尚未发布的下一版），正常通过。**必须显式带 `-R`**：仓库同时有 `origin` 与 `upstream` 两个 remote 时（如 cmux：origin=carboncmdr/cmux、upstream=manaflow-ai/cmux），gh 不按 origin 认，实测会把本仓库解析成上游——查上游的 Release 必然 not found，把本仓库已发布且有产物的版本误判成未发布（2026-11-17 实测）。
+     2. 查该版本**是否已在 GitHub Release 发布**：先 `gh release view "v<版本>" -R <origin 的 owner/repo>`（仓库惯用 `v` 前缀 tag）；提示 not found 则再试不带 `v` 的 `gh release view "<版本>" -R <owner>/<repo>`。任一能查到 → 该版本已发布；都查不到 → **未发布，版本未滞后**（`VERSION` 指向尚未发布的下一版），正常通过。**必须显式带 `-R`**：仓库同时有 `origin` 与 `upstream` 两个 remote 时（如 cmux：origin=carboncmdr/light-cmux、upstream=manaflow-ai/cmux），gh 不按 origin 认，实测会把本仓库解析成上游——查上游的 Release 必然 not found，把本仓库已发布且有产物的版本误判成未发布（2026-11-17 实测）。
      3. 该版本已发布 → 查仓库里**该版本 tag 之后是否有新提交**：先确保本地有该 tag（`git -C <目标工作区> fetch --tags`，浅克隆 / 未 fetch 标签时必要），再 `git -C <目标工作区> rev-list --count <实际tag>..HEAD`，结果 > 0 → 有新提交；结果 = 0 → 该版本发布后无改动，正常通过。
      4. 两者同时满足 → **代码有前进**：按上条分流报告——含 fix / feat 前缀的提交 → 报「版本滞后 N 个待发布提交」（当前 VERSION / 最新已发布版本 / 待发布提交数），由第 10 步自动衔接发版链（2026-10-02 起）；均为非功能类 → 报「非功能类新提交 N 个，不发版、无需处理」（2026-10-13 起）。**本步不改文件、不就地 bump。**
    - **不写缓存标记**：版本滞后状态随每次提交 / 每次发版动态变化，**每次 `/commit` 都要重新查**，故 `.commit-cache.md`**不写 `version-staleness` 标记**、永不跳过本步。
