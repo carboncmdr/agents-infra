@@ -595,7 +595,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			void busy;
 			// 2026-12-28 用户立（第三条）：汇总行不再单独占 footer，而是**作为明细块的第一行**，
 			// 明细每行都用红色；footer 状态行本身清空。渲染顺序：汇总 → Task/Session/等待 明细。
-			const lines = [bannerText(), ...taskDetailLines()].filter((line) => line.trim().length > 0);
+			// 2026-12-28 用户要求：所有行都以同一个 ⏳ 起头（emoji 自带左侧留白，只有统一前缀才能左顶格对齐）
+			const summary = bannerText();
+			const lines = [summary ? `⏳ ${summary}` : "", ...taskDetailLines()].filter(
+				(line) => line.trim().length > 0,
+			);
 			let painted: string[] = lines;
 			try {
 				// 2026-12-04 用户立：用红色字体替代红方块 emoji；2026-12-28：整块（含汇总行）都用红色。
