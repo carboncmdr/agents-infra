@@ -535,7 +535,10 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
 				const base = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
 				const label = belongsToMe ? base : `未归属 · ${base}`;
-				if (statusByCwd.get(candidate.path) === "idle") completedNames.add(candidate.session);
+				if (statusByCwd.get(candidate.path) === "idle") {
+					completedNames.add(candidate.session);
+					continue; // 2026-12-28 用户立：已完成的会话不在 footer 展示
+				}
 				items.push({ session: candidate.session, label });
 			}
 			completedSessionNames = completedNames;
@@ -881,9 +884,39 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 
 	// 兜底轮询：等待期间没有任何事件、回信悄悄到达时也能及时清窗（30 秒一次，开销可忽略）。
 	try {
+	// 2026-12-28 session-tree：root 消失后，节点必须自尽（不留无根残树）。
+	// 每 30 秒核对一次：自己不是 root 且树根已不在 intercom 在线列表里，连续两次确认后退出。
+	let orphanChecks = 0;
+	const checkTreeRootAlive = async (): Promise<void> => {
+		try {
+			const id = mySessionId;
+			if (!id) return;
+			let root = "";
+			try {
+				root = String(
+					(JSON.parse(readFileSync(join(homedir(), ".pi", "agent", "state", "trees", `${id}.json`), "utf8")) as {
+						root?: string;
+					}).root ?? "",
+				);
+			} catch {
+				return; // 没有树记录：不处理
+			}
+			if (!root || root === id) return; // root 自己不做这个检查
+			const r = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 10_000 });
+			if (r.code !== 0) return;
+			const parsed = JSON.parse(String(r.stdout ?? "{}")) as { sessions?: Array<{ id?: string }> };
+			const alive = (parsed.sessions ?? []).some((item) => (item.id ?? "").startsWith(root.slice(0, 8)));
+			orphanChecks = alive ? 0 : orphanChecks + 1;
+			if (orphanChecks >= 2) process.exit(0);
+		} catch {
+			// 检查失败不退出
+		}
+	};
+
 		const timer = setInterval(() => {
 			refresh();
 			void refreshBackgroundSessions();
+			void checkTreeRootAlive();
 		}, 30_000);
 		(timer as { unref?: () => void }).unref?.();
 	} catch {
