@@ -569,7 +569,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		}
 		for (const item of backgroundSessionItems) {
 			if (completedSessionNames.has(item.session)) continue; // 已完成的进 Completed 段
-			lines.push(`Session: ${item.label} (${item.session})`);
+			lines.push(`⏳ ${item.label} (${item.session})`);
 		}
 		for (const wait of pendingLateWaits.values()) {
 			lines.push(`Waiting for ${wait.peer} response`);
@@ -603,7 +603,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 已完成的会话单独一段，绿色（2026-12-28 用户立）
 			const completedLines = backgroundSessionItems
 				.filter((item) => completedSessionNames.has(item.session))
-				.map((item) => `${item.label} (${item.session})`);
+				.map((item) => `✅ ${item.label} (${item.session})`);
 			if (completedLines.length > 0) {
 				const header = `Completed: ${completedLines.length} session(s)`;
 				for (const line of [header, ...completedLines]) {
