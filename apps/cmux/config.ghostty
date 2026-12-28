@@ -8,7 +8,7 @@
 # 是它的镜像，改完跑 apps/publish.sh 收集进仓库。
 # 改完执行 `cmux reload-config` 生效（终端原地刷新，不用重启 App）。
 
-# 主题：GitHub Dark Default（与 Ghostty 那边保持一致）
+# 主题：GitHub Dark Default
 theme = GitHub Dark Default
 
 # 字体：Menlo，默认文本样式映射到 Bold，实现普通文字默认加粗
@@ -17,12 +17,12 @@ font-style = Bold
 # 第二字体族：中文回退到 PingFang SC。
 # 这一行不要删：两项以上 font-family 才算「用户自己配了回退链」，cmux 才不会
 # 自动注入中日韩 font-codepoint-map（那份注入把中文钉死在 PingFang SC Regular，
-# 比 Ghostty 细一档）。细节见 ../ghostty/config 的注释。
+# 偏细一档）。
 font-family = PingFang SC
-# 字号：Ghostty 默认 13，调大一档到 14
+# 字号：默认 13，调大一档到 14
 font-size = 14
 
-# 光标：绿色竖线，加粗到 300%（Ghostty 默认是满格方块 + 主题光标色）
+# 光标：绿色竖线，加粗到 300%（默认是满格方块 + 主题光标色）
 # no-cursor 关闭 shell integration 在提示符处自动改光标的行为，让竖线全程固定；
 # vim 等程序仍可用转义序列按模式改光标，终端配置管不住，属正常现象。
 cursor-style = bar

@@ -12,12 +12,11 @@
 承载 agent 会话的 App 本身就是基础设施：终端配错了，跑在里面的每一个 agent 都跟着用错。
 它们的配置收在这里，一个 App 一个目录。
 
-**家目录里生效的那个文件是权威源，本仓库里的副本是镜像。** `~/.config/ghostty/config`
-与 `~/.config/cmux/*` 都是普通文件，由 App 直接读写——这里**不建软链**，所以任何 App
+**家目录里生效的那个文件是权威源，本仓库里的副本是镜像。** `~/.config/cmux/*` 都是普通文件，由 App 直接读写——这里**不建软链**，所以任何 App
 的原子写都不会悄悄把链接换成实体文件。仓库里的 `apps/` 是「改完设置后收集的一份快照」，
 也是换新机器时用来部署的那一份。
 
-目前收录两个 App：**ghostty**（终端）与 **cmux**（跑 agent 面板的终端）。
+目前只收录一个 App：**light-cmux**（跑 agent 面板的终端；应用与配置目录仍叫 cmux）。
 
 ## 它在哪
 
@@ -43,9 +42,6 @@
 ```
 apps/
 ├── mappings.conf           # 镜像路径 → 系统路径 的映射表（install / publish / check 共用）
-├── ghostty/                # App：Ghostty 终端
-│   ├── README.md           #   本目录的 config 只被 Ghostty 读，见下
-│   └── config              #   ~/.config/ghostty/config 的镜像
 ├── cmux/                   # App：cmux 终端
 │   ├── README.md           #   ⚠️ cmux 自 r21 起只读自己的终端配置，见下
 │   ├── cmux.json           #   ~/.config/cmux/cmux.json 的镜像
@@ -64,13 +60,11 @@ apps/
 
 | 系统文件（权威源） | 本仓库镜像 | 谁在读 | 说明 |
 |---|---|---|---|
-| `~/.config/ghostty/config` | `ghostty/config` | **只有 Ghostty** | Ghostty 的终端配置（主题、字体、字号、光标、窗口尺寸、Quick Terminal 热键） |
 | `~/.config/cmux/config.ghostty` | `cmux/config.ghostty` | **只有 cmux** | cmux 自己的终端配置，用 Ghostty 语法——「Ghostty 格式」≠「Ghostty 会用」。自 cmux v0.65.2.2-r21 起 cmux 不再读 `ghostty/config`，外观只认这份 |
 | `~/.config/cmux/cmux.json` | `cmux/cmux.json` | **只有 cmux** | 应用层设置，设置界面读它也会写回 |
 | `com.cmuxterm.app` 的 UserDefaults 域 | `cmux/defaults.plist` | **只有 cmux** | 白名单偏好快照，`install.sh` 会写回 |
 
-一句话记忆：**当前没有跨 App 共用的配置文件**。cmux 与 Ghostty 的终端配置已彻底解耦
-（cmux v0.65.2.2-r21 起，Issue #70），同一个外观设置要在两份文件里各写一次。
+一句话记忆：**light-cmux 只读 `~/.config/cmux/config.ghostty`**——自 cmux v0.65.2.2-r21 起与 Ghostty 的配置彻底解耦，不再读 `~/.config/ghostty/config`。ghostty 的配置自 2026-12-28 起不再镜像。
 
 ## 新机器恢复步骤
 
@@ -84,15 +78,14 @@ cd ~/Developer/agents-infra/apps
 
 - `install.sh` 会把内容与镜像不同的现有文件改名成 `xxx.bak.<时间戳>` 再复制，不会覆盖丢东西；内容已一致则跳过。
 - 它不建软链。若发现旧机制留下的软链，会直接换成实体文件。
-- 装之前不需要先装 Ghostty：cmux 自 v0.65.2.2-r21 起只读自己的 `~/.config/cmux/config.ghostty`，不依赖 `~/.config/ghostty/config`。
+- 不需要额外准备 Ghostty：light-cmux 自 v0.65.2.2-r21 起只读自己的 `~/.config/cmux/config.ghostty`。
 - 恢复后如果 cmux 已经在跑，手动 `cmux reload-config` 一次即可。
 
 ## 日常维护
 
 | 改了什么 | 怎么进仓库 |
 |---|---|
-| Ghostty 的终端设置（字体、主题、光标…） | 改 `~/.config/ghostty/config` → `./publish.sh` → 提交 |
-| cmux 的终端设置（字体、主题、光标…） | 改 `~/.config/cmux/config.ghostty` → `cmux reload-config` → `./publish.sh` → 提交；想让两个终端一致时，同一个值要在两份文件里各写一次 |
+| cmux 的终端设置（字体、主题、光标…） | 改 `~/.config/cmux/config.ghostty` → `cmux reload-config` → `./publish.sh` → 提交 |
 | cmux 设置界面里的终端选项 | 它们落在 `~/.config/cmux/config.ghostty` → `./publish.sh` |
 | cmux.json / UI 里的偏好 | `./publish.sh` → 提交 |
 
@@ -119,7 +112,7 @@ cd ~/Developer/agents-infra/apps
 
 ## 备份了什么、没备份什么
 
-**镜像（配置）**：`ghostty/config`、`cmux/cmux.json`、`cmux/config.ghostty`、
+**镜像（配置）**：`cmux/cmux.json`、`cmux/config.ghostty`、
 `cmux/defaults.plist`（外观模式、侧边栏样式、右侧栏模式、文件浏览器宽度等白名单项）。
 
 **不备份（有意排除）**：登录凭证与 keychain token、遥测 / 安装 ID、会话与工作区快照、
@@ -131,10 +124,9 @@ cd ~/Developer/agents-infra/apps
 
 ## 已知注意点
 
-- **中文观感**：`ghostty/config` 与 `cmux/config.ghostty` 里都是 `font-family = Menlo` 之后
-  再加一行 `font-family = PingFang SC`，两份都不能删。cmux 在用户没有多字体族回退链时，
-  会自动把中文钉到 `PingFang SC Regular`，比 Ghostty 细一档；显式写了回退链就不注入。
-  详见 `ghostty/README.md`、`cmux/README.md`。
+- **中文观感**：`cmux/config.ghostty` 里是 `font-family = Menlo` 之后再加一行
+  `font-family = PingFang SC`，不能删。cmux 在用户没有多字体族回退链时，会自动把中文钉到
+  `PingFang SC Regular`，比显式回退链细一档；显式写了回退链就不注入。详见 `cmux/README.md`。
 - **权限**：`cmux.json` 可能写 socket 控制密码，`mappings.conf` 保持 600——`install.sh` 会把
   这个权限应用到生效文件，镜像副本沿用同一权限。
 - **两台机器不要同时写**：同一仓库同一时间只在一台机器上做 git 写操作，否则提交与分支会互相错位。

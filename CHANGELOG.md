@@ -3,13 +3,19 @@
 本项目（agents-infra，原名 TeamToolkit / CapabilityManagerAgent）是智能体舰队通用能力底座的**开源镜像仓库**。它由两半组成：
 
 - `pi/agent/`——`skills` / `AGENTS.md` / `docs` / `patch` / `extensions` 五部分 + `npm` 清单，从全局权威源 `~/.pi/agent/` 单向生成、逐字节一致（2026-08-04 起权威方向反转：全局为权威、本项目为镜像）；
-- `apps/`——承载 agent 会话的终端 App（ghostty、cmux）的配置与安装脚本，人工维护，软链到系统位置（2026-11-16 从原 `dotfiles` 仓库迁入）。
+- `apps/`——承载 agent 会话的终端 App（light-cmux，配置目录为 cmux）的配置与安装脚本，基于镜像制、人工维护（2026-11-16 从原 `dotfiles` 仓库迁入；ghostty 配置自 2026-12-28 起不再镜像）。
 
 本 CHANGELOG 记录两半的变更，以及全局 ↔ 本项目镜像的同步动作。
 
 > 按全局 CLAUDE.md「同步动作只记权威源的 CHANGELOG」规矩：通用能力的同步只记本文件，**不记到各业务 agent 项目**（如 DayTradingAgent 等）的 CHANGELOG，避免污染那些项目自己的变更记录。
 
 ## 2026-12-28
+
+- **变更（2026-12-28）**：移除 ghostty 配置镜像，只保留 light-cmux。
+  **为什么改**：用户 2026-12-28 决定 ghostty 项目不再维护（从名册删除），其配置也不必再进 agents-infra 镜像，有 light-cmux 就够了。
+  **改了什么**：① 删除 `apps/ghostty/` 目录（`config` 与 `README.md`）；② `apps/mappings.conf` 去掉 `ghostty/config` 映射行；③ 双语 `README.md` / `README_cn.md` 与 `apps/README.md` / `apps/README_cn.md` 同步改写（只收录 light-cmux，配置目录仍叫 cmux）；④ `apps/cmux/README.md` 精简为「cmux 只读自己的 `config.ghostty`」，去掉与 Ghostty 两侧对照的内容；⑤ `apps/cmux/config.ghostty` 与权威源 `~/.config/cmux/config.ghostty` 同步删掉指向 `../ghostty/config` 的注释；⑥ 版本 `2.4.1` → `2.4.2`。
+  **回归风险**：无（只是不再镜像 Ghostty 的配置，`~/.config/ghostty/config` 本体仍在本机、未触碰）。
+
 
 - **镜像同步（2026-12-28）**：从全局 `~/.pi/agent` 单向发布。
   **为什么改**：全局能力层有改动，本仓库是它的开源镜像，必须保持一致。

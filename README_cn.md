@@ -33,7 +33,7 @@ agents-infra 是**多智能体团队「共享能力层」的开源镜像**。用
 | `pi/agent/patch/` | 自研补丁脚本与小机制 |
 | `pi/agent/docs/` | 参考文档：智能体名册、能力同步、跨机镜像、发版流程 |
 | `pi/agent/npm/` | 第三方 pi 包清单（声明 + 锁文件，不含包内容） |
-| `apps/` | agent 会话所运行终端 App（ghostty、cmux）配置的镜像，以及配套的部署 / 发布 / 校验脚本 |
+| `apps/` | agent 会话所运行终端 App（light-cmux，配置目录为 cmux）配置的镜像，以及配套的部署 / 发布 / 校验脚本 |
 
 两半都是**镜像**，都不在本仓库里直接改：`pi/agent/` 镜像全局 `~/.pi/agent/`；`apps/` 镜像 `~/.config/` 下生效的那几个文件——那边以生效文件为权威源、**不建软链**，因为 App 的原子写会把软链默默换成普通文件。详见 [`apps/README_cn.md`](apps/README_cn.md)。
 
