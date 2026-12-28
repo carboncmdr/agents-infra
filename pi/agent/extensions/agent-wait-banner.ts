@@ -102,6 +102,32 @@ function writeChainState(state: ChainStateFile): void {
 }
 
 /**
+ * 归属证据（2026-12-28 用户提出：这 5 个后台会话本来就该解析成「本前端开的」）：
+ * 在候选前端会话的记录里搜两种可直接验证的痕迹——
+ *   ① 显式 tmux 拉起：`new-session ... pi-<别名>`；
+ *   ② 通过 agentCall / agentWake 拉起：参数里出现 `"name":"<别名>"`。
+ * 命中即认为该前端是这个后台会话的发起方（chain 根）。
+ */
+async function spawnEvidence(
+	pi: { exec: (cmd: string, args: string[], options?: Record<string, unknown>) => Promise<{ code: number }> },
+	frontEndId: string,
+	alias: string,
+): Promise<boolean> {
+	const file = sessionFileOf(frontEndId);
+	if (!file) return false;
+	const patterns = [`new-session[^\n]*-s pi-${alias}([^a-zA-Z0-9-]|$)`, `"name"\s*:\s*"${alias}"`];
+	for (const pattern of patterns) {
+		try {
+			const r = await pi.exec("grep", ["-qE", pattern, file], { timeout: 5_000 });
+			if (r.code === 0) return true;
+		} catch {
+			// grep 不可用或文件读不了 → 这条证据不成立
+		}
+	}
+	return false;
+}
+
+/**
  * 找到某个会话的 JSONL 记录文件（`~/.pi/agent/sessions/<cwd-slug>/<ts>_<id>.jsonl`）。
  * 只用于「任务相似度」归属推断，不读内容做汇报。
  */
@@ -383,7 +409,24 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			// 解析：tmux 名 `pi-<别名>` → intercom 会话列表里匹配别名拿 session id → 查它登记的 chain 根；
 			// 若它自己也没登记（功能上线前起好的历史会话）就当场补登记为「自己是根」（独立成链），写回状态并
 			// 给用户一条一次性说明；完全解析不出来的（没注册到 intercom）单独告警、暂不显示。
-			const unregistered = candidates.filter((c) => !state.tmux[c.session]);
+			// chain 根只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
+			const tmuxBackedRoots = new Set(Object.values(state.tmux));
+			const topRootOf = (id: string): string => {
+				let current = id;
+				for (let i = 0; i < 8; i += 1) {
+					const record = state.sessions[current];
+					if (!record || record.root === current) return current;
+					current = record.root;
+				}
+				return current;
+			};
+			// 需要（重新）解析归属的：没有记录的；以及之前解析到「tmux 起的会话」上的（链条本身没前端根，
+			// 属于未归属/解析错误，允许重新解析，2026-12-28）。
+			const unregistered = candidates.filter((c) => {
+				const known = state.tmux[c.session];
+				if (!known) return true;
+				return tmuxBackedRoots.has(topRootOf(known)) && !(myChainRoot && known === myChainRoot);
+			});
 			if (unregistered.length > 0) {
 				let listed: Array<{ name?: string; id?: string; cwd?: string }> = [];
 				try {
@@ -421,6 +464,20 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					}
 					const fullId = fullSessionIdOf(match.id);
 					let root = state.sessions[fullId]?.root ?? "";
+					if (!root) {
+						// ① 先查发起证据：哪个前端会话的记录里出现过「拉起这个 tmux 会话 / agentCall 它的
+						// 别名」——这是最硬的归属依据（用户 2026-12-28 指出这 5 个本来就是本前端开的）。
+						const alias = candidate.session.slice("pi-".length);
+						for (const [candidateId, record] of Object.entries(state.sessions)) {
+							if (record.root !== candidateId || candidateId === fullId) continue; // 只看前端（自根）
+							if (await spawnEvidence(pi, candidateId, alias)) {
+								root = candidateId;
+								state.sessions[fullId] = { root, cwd: candidate.path, updatedAt: Date.now() };
+								resolvedDetail.push(`${candidate.session} ↔ chain ${root.slice(0, 8)}…（发起证据命中）`);
+								break;
+							}
+						}
+					}
 					if (!root) {
 						// 没有登记 → 不能自己当根（chain 根只能是前端会话，2026-12-28 用户立）。
 						// 改用**任务相似度**：拿它的任务指纹与已知前端会话（自己就是根的那些）比，
@@ -492,17 +549,6 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 			}
 			const items: Array<{ session: string; label: string }> = [];
-			// chain 根只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
-			const tmuxBackedRoots = new Set(Object.values(state.tmux));
-			const topRootOf = (id: string): string => {
-				let current = id;
-				for (let i = 0; i < 8; i += 1) {
-					const record = state.sessions[current];
-					if (!record || record.root === current) return current;
-					current = record.root;
-				}
-				return current;
-			};
 			for (const candidate of candidates) {
 				const sessionRoot = state.tmux[candidate.session];
 				if (!sessionRoot) continue; // 解析失败的已单独告警，等下一轮
