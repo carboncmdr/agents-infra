@@ -25,5 +25,10 @@
     "{\"source\":\"npm:pi-provider-volcengine-agent-plan\",\"scope\":\"user\"}": "0.4.2",
     "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1"
   },
-  "cursorColor": "#00ff00"
+  "cursorColor": "#00ff00",
+  "compaction": {
+    "enabled": true,
+    "reserveTokens": 300000,
+    "keepRecentTokens": 50000
+  }
 }
