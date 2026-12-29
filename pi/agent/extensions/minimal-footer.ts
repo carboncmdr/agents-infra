@@ -121,12 +121,10 @@ export default function (pi: ExtensionAPI) {
 						percent === null
 							? `?/${formatTokens(contextWindow)}`
 							: `${percent.toFixed(1)}%/${formatTokens(contextWindow)}`;
-					if (percent !== null && percent > 90) parts.push(theme.fg("error", contextText));
-					else if (percent !== null && percent > 70) parts.push(theme.fg("warning", contextText));
-					else parts.push(contextText);
+					parts.push(contextText);
 
 					const autoOn = isAutoCompactEnabled(ctx.cwd);
-					parts.push(autoOn ? theme.fg("success", "auto-compact: on") : theme.fg("dim", "auto-compact: off"));
+					parts.push(autoOn ? "auto-compact: on" : "auto-compact: off");
 
 					const statsLeft = parts.join(" ");
 
