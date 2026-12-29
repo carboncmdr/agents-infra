@@ -19,17 +19,18 @@
 - footer 不再展示「已完成」的后台会话（长期占空间）：任务完成即视为可回收，回溯查 GitHub。
 - 未完成 / 被暂停的任务保留 worktree，并在收尾汇报里说明原因。
 
-### session-tree：前端会话为根节点的会话树（2026-12-28 用户重新梳理；取代 subagent chain 的说法）
+### process-tree：前端进程为根节点的进程树（2026-12-29 用户改：由 session-tree 更名而来）
 
-术语：树根称 **tree-root**（不再叫 chain root；环境变量 `PI_TREE_ROOT`，旧名 `PI_CHAIN_ROOT` 仅作兼容）。用户直接交互、**在前端渲染的那个 pi-session 是这棵树的 tree-root（root node）**；由树里任意节点（含 root）拉起的其它 pi-session（后端运行、前端不渲染 / headless）都是这棵树的后续节点，层级不限、数量不限。
+术语：树根称 **tree-root**（不再叫 chain root；环境变量 `PI_PROCESS_ROOT`，旧名 `PI_TREE_ROOT` / `PI_CHAIN_ROOT` 仅作兼容）。用户直接交互、**在前端渲染的那个 pi 进程是这棵 process-tree 的 tree-root（root node）**；这棵树里的其它进程都是它的节点，**统一叫 bg-process，不再分「后台任务」和「后台会话」**：
 
-- **同一棵树**：任意节点都可以 `agentCall` / `agentWake` 树内已有的任意节点，或拉起新节点（新节点自动入同一棵树）；可以跨机器（本机资源不够时在别的可用机器拉起，仍属同一棵树）。
-- **清理边界（2026-12-28 用户立）**：后台会话清理（`tmux kill-session`、sweep）**只许清本 tree 内自己拉起的节点**。**其它 tree 的节点（tree-root 与本会话不同）一律不碰**，不归本会话管；**「未归属」（解析不出 tree-root / 无 tree 记录）的也不能碰，必须等用户确认**——footer 的「未归属」标签只是本会话视角下的解析失败兜底，不代表它是游离可清会话。
-- **树间隔离**：**不能呼叫 / 唤醒其它 tree 的任意节点**。树由 root 唯一标定（root 就是那个前端渲染、与用户交互的 pi-session）。理由：用户交给某个前端会话的任务集合，汇报也必须回到同一个前端，否则任务归属混乱。
-- **判定**：节点记录自己的 `treeRoot`（由拉起方通过环境变量继承；没有父节点的会话自成一棵树，即 root）。`agentCall` / `agentWake` 在联系前校验目标 `treeRoot` 是否等于自己的，不等直接拒绝。
-- **footer**：每个前端会话只显示**自己这棵树里还在运行（非 idle）的后台会话**；已完成的会话不展示（完成后分支 push 到 GitHub 留存、本地 worktree 与分支清理，需要时回溯）。
-- **树的生命周期（2026-12-28 用户立）**：**root 没了，整棵树都必须关闭**——用户关闭 root 会话（前端渲染的那个）后，树里所有后台节点一并关闭，绝不允许留下没有 root 的残树挂在后端。实现两层：① root 会话退出时（session_shutdown 等）主动关闭本树全部节点；② 看门狗定期核对每个节点的 `treeRoot` 是否还活着（session 文件 / 进程 / intercom 任一判据），root 不在就关闭该节点（递归清理整棵子树）。
-- **未定细节**（实现时确认）：headless 会话的命名 / 标识；跨机拉起时 treeRoot 如何随环境变量过 SSH；节点被手动清理后其子树是否自动重挂到 root。
+- **两类节点**：① pi 会话（`agentCall` / `agentWake` 拉起，headless 运行，tmux 会话 `pi-<名字>`）；② 后台命令（`backgroundRun` 在 tmux 里跑的命令 `pi-bg-*`、macminiRun 的 `pi-mm-*`）。层级不限、数量不限，也可以跨机器（在别的可用机器拉起，仍属同一棵树）。
+- **同一棵树**：任意节点都可以 `agentCall` / `agentWake` 树内已有的任意节点，或拉起新节点（新节点自动入同一棵树）。
+- **状态与判定**：每个节点在 `state/process-trees/` 里有一条记录（pi 会话按 sessionId、后台命令按 tmux 会话名；`{ kind, root, cwd, tmux?, label? }`，旧目录 `state/trees/` 只读兜底）。节点的 `root` 由拉起方通过环境变量继承，没有父节点的会话自成一棵树（root）。`agentCall` / `agentWake` 在联系前校验目标 `root` 是否等于自己的，不等直接拒绝。
+- **清理边界（2026-12-28 用户立）**：后台会话清理（`tmux kill-session`、sweep）**只许清本树内自己拉起的节点**。**其它树的节点（tree-root 与本会话不同）一律不碰**，不归本会话管；**「未归属」（解析不出 tree-root / 无节点记录）的也不能碰，必须等用户确认**——footer 的「未归属」标签只是本会话视角下的解析失败兜底，不代表它是游离可清会话。后台命令（`pi-bg-*` / `pi-mm-*`）不属清扫对象（长跑就是正经工作）。
+- **树间隔离**：**不能呼叫 / 唤醒其它树里的任意节点**。树由 root 唯一标定（root 就是那个前端渲染、与用户交互的 pi 会话）。理由：用户交给某个前端会话的任务集合，汇报也必须回到同一个前端，否则任务归属混乱。
+- **footer（2026-12-29 统一口径）**：每个前端会话只显示**自己这棵树里在跑的 bg-process**（后台命令 + 未完成的 pi 会话），汇总行只有一句 `Background process(s) running: N. Please wait!`，明细行统一 `* <标签> (<tmux 会话名>)`；等待回复另起一句 `Waiting for <名字> response...` / `Waiting for N reply...`；已完成的 pi 会话不展示（完成后分支 push 到 GitHub 留存、本地 worktree 与分支清理，需要时回溯）。
+- **树的生命周期（2026-12-28 用户立）**：**root 没了，整棵树都必须关闭**——用户关闭 root 会话（前端渲染的那个）后，树里所有后台 pi 会话一并关闭，绝不允许留下没有 root 的残树挂在后端。实现两层：① root 会话退出时（session_shutdown 等）主动关闭本树全部 pi 会话节点；② 看门狗定期核对每个节点的 `root` 是否还活着（intercom 在线列表），root 不在就退出该节点。**后台命令不跟着死**（2026-11-16 立规：窗口挂了工作也不丢，重开 root 时由 `background-tasks` 收养）。
+- **未定细节**（实现时确认）：headless 会话的命名 / 标识；跨机拉起时 root 如何随环境变量过 SSH；节点被手动清理后其子树是否自动重挂到 root。
 
 ### 会话收尾检查：负责的子项目仓库必须干净（2026-10-09 用户立）
 
@@ -43,7 +44,7 @@
 - **顺带跑一次私有内容巡检**：`python3 ~/.pi/agent/patch/private-links/private-links.py check`（0 问题才算收尾干净；软链接断了 / 被替换成实体 / 新增了没登记的忽略文件都会报）。
 - **`local main 落后 origin/main` 自动快进（2026-12-27 用户立，工具强制）**：`~/.pi/agent/extensions/git-status-guard.ts` 在 run 收尾做总结前，自动对「主工作区停在 main/master + 工作区干净 + 不领先 + 落后」的仓库执行 `git merge --ff-only origin/main`（只动已有的 `origin/main` 引用、不 fetch）；**这一条不再只是提醒**——剩下的（未提交改动、领先未推送、worktree 残留）才由会话自己处理。
 - **工具强制**：pi 端扩展 `~/.pi/agent/extensions/settle-repo-check.ts`（`agent_settled` 钩子自动巡检本会话所在 Agent 项目的子项目仓库：发现不干净时通知用户，并就同一批不干净仓库向会话注入一次提醒促其处理；**只在本轮动过仓库（bash 含 git / write / edit 落在仓库内）时跑，无仓库活动最多每 10 分钟兜底一次**，2026-12-09 性能优化；底层调用 `~/.pi/agent/patch/settle-repo-check/settle-repo-check.py`）。
-- **巡检提醒必须发给「相关会话」，不能无差别发给当前会话（2026-11-12 用户立，工具强制）**：残留 worktree、漏发版这类「不属于本轮任务」的提醒，发给恰好收尾的会话只会打断无关工作（实测：Gatsby 会话被报了两条 Kit 移交前建的 blog worktree）。**路由规则**：① worktree 的所有权由 `state/worktrees.jsonl`（append-only）记录——`worktree-name-guard.ts` 在放行 `git worktree add` / `move` 时写一条 `{ts, sessionId, cwd, repo, path, branch, source}`，`worktree-adopt.py` 建完 worktree 也写一条；② 巡检按路径反查最后一条记录，记录里的会话还**在线就经 pi-intercom 直接发给它**（记录里是本会话才 notify 本会话）；③ 记录不可用时找 cwd 恰好是该 worktree 目录的活跃会话；④ 都找不到 → **只写 `state/settle-repo-check.log`，不发 notify、不 triggerTurn、不写进会话消息**（agent_settled 每轮都跑，这条路再发消息等于换个方式继续打扰）；⑤ `session_start` 拍一份 worktree 路径基线，无所有权记录且会话开始前就存在的一律归入④的静默，不把历史包袱压给新会话。**任务归属跟改动人（2026-12-29 用户立）**：由某个会话的动作引发、但属于别的 agent 的后续任务（如谁改了 `agents-registry.md` 谁就得同步名册），在**该会话自己的 session-tree 内**新开负责方的 pi-session 接手（如 `pi -n Kit`），不以「兜底提醒」的形式塞给与本次任务无关的同名会话（`roster-sync-guard.ts` 已按此实现）。**不跟着收窄的两类**：dirty / unpublished 按本会话角色的管辖范围全量报——agentLeader 报自身项目 + 名下全部子项目，projLeader 报自身项目，agentWorker / projWorker 不报（2026-11-25 随角色重定义收窄：项目级收尾不是 Worker 的职责）。
+- **巡检提醒必须发给「相关会话」，不能无差别发给当前会话（2026-11-12 用户立，工具强制）**：残留 worktree、漏发版这类「不属于本轮任务」的提醒，发给恰好收尾的会话只会打断无关工作（实测：Gatsby 会话被报了两条 Kit 移交前建的 blog worktree）。**路由规则**：① worktree 的所有权由 `state/worktrees.jsonl`（append-only）记录——`worktree-name-guard.ts` 在放行 `git worktree add` / `move` 时写一条 `{ts, sessionId, cwd, repo, path, branch, source}`，`worktree-adopt.py` 建完 worktree 也写一条；② 巡检按路径反查最后一条记录，记录里的会话还**在线就经 pi-intercom 直接发给它**（记录里是本会话才 notify 本会话）；③ 记录不可用时找 cwd 恰好是该 worktree 目录的活跃会话；④ 都找不到 → **只写 `state/settle-repo-check.log`，不发 notify、不 triggerTurn、不写进会话消息**（agent_settled 每轮都跑，这条路再发消息等于换个方式继续打扰）；⑤ `session_start` 拍一份 worktree 路径基线，无所有权记录且会话开始前就存在的一律归入④的静默，不把历史包袱压给新会话。**任务归属跟改动人（2026-12-29 用户立）**：由某个会话的动作引发、但属于别的 agent 的后续任务（如谁改了 `agents-registry.md` 谁就得同步名册），在**该会话自己的 process-tree 内**新开负责方的 pi-session 接手（如 `pi -n Kit`），不以「兜底提醒」的形式塞给与本次任务无关的同名会话（`roster-sync-guard.ts` 已按此实现）。**不跟着收窄的两类**：dirty / unpublished 按本会话角色的管辖范围全量报——agentLeader 报自身项目 + 名下全部子项目，projLeader 报自身项目，agentWorker / projWorker 不报（2026-11-25 随角色重定义收窄：项目级收尾不是 Worker 的职责）。
 - **边界**：只查「自己负责的」子项目仓库，不越界去动别人的仓库；临时产物仍放各自项目 `tmp/`（已忽略、不算不干净）；**开发流程中刻意留在工作区的在途改动**（如 dev-workflow 先行的测试产物）不适用本条——本条管的是「任务结束时点」的收尾状态，不是干活过程中的中间态。
 
 ### 会话间协作（agentCall：跨会话联系其他 agent）
@@ -83,6 +84,6 @@
   - **清扫方式（2026-10-04 用户定：不挂系统定时器）**：改成「**agent 干完活收尾时顺手跑一次**」——已工具化为 pi 端扩展 `session-sweep.ts`（`agent_settled` 钩子自动巡视）：空闲 **≥ 6 小时**的明显僵尸自动清掉；**30 分钟 – 6 小时**的只列清单提示、**不自动杀**（很可能是刚用完或在等工作流反馈，误杀代价大）。要停就删/禁该扩展。
   - **脚本安全阀（2026-10-04 用鲜血换来）**：`session-sweep.py --kill` 在「`--idle-min < 10`」或「候选 > 3 个」时**拒绝执行**，除非显式 `--force`。背景：当日为测 kill 路径跑了 `--idle-min 0 --kill --kill-unknown`，把无客户端附着的会话（含正在跑提交流程的、在等工作流反馈的）一并清掉——要批量清先干跑看清单，再带 `--force`。
   - **工具化**：`~/.pi/agent/patch/session-sweep/session-sweep.py`（默认干跑、`--kill` 才真删）可做定期巡视；查列表 `tmux list-sessions -F "#{session_name}" | grep '^pi-'`。
-- **等待回复 / 后台任务运行期间由 `~/.pi/agent/extensions/agent-wait-banner.ts` 在 footer 用红色字体提醒**：默认文案 `background tasks still running, please wait!`；有具名等待对象（ask 超时后仍在等回信）时改显 `waiting for <名字> response...`（多个用逗号并列，另有其它活动则追加 ` + background tasks`）。还有未完活动（send 待回信 / ask 阻塞中 / ask 超时后等回信 / 后台任务运行中）且会话静止时显示，活动结束即撤。send 类委派在消息里写明「无需回复」即不点亮；上限兜底：send 窗口 15 分钟（`PI_WAIT_BANNER_TTL_MS`）、ask 超时后的等待窗口 60 分钟（`PI_LATE_WAIT_TTL_MS`）；后者不被用户输入清除，只在收到 intercom 回信或超上限时撤（2026-12-16 用户要求：超时后最容易误以为没事了把窗口关掉）。**没有该机制的场景**（如扩展被关）由 agent 在阶段性汇报首行手写同一句、用 `\x1b[1;31m…\x1b[0m` 包裹；确认全部回复到齐的汇报才不带，拿不准就带。
+- **等待回复 / 后台进程运行期间由 `~/.pi/agent/extensions/agent-wait-banner.ts` 在 footer 用红色字体提醒**：汇总行 `Background process(s) running: N. Please wait!`（bg-task 与 bg-session 统一叫 bg-process）＋ 明细行 `* <标签> (<tmux 会话名>)`；有具名等待对象（ask 超时后仍在等回信）时另起一句 `Waiting for <名字> response...`（多个用逗号并列）。还有未完活动（send 待回信 / ask 阻塞中 / ask 超时后等回信 / 本 process-tree 的 bg-process 在跑）即显示，活动结束即撤。send 类委派在消息里写明「无需回复」即不点亮；上限兜底：send 窗口 15 分钟（`PI_WAIT_BANNER_TTL_MS`）、ask 超时后的等待窗口 60 分钟（`PI_LATE_WAIT_TTL_MS`）；后者不被用户输入清除，只在收到 intercom 回信或超上限时撤（2026-12-16 用户要求：超时后最容易误以为没事了把窗口关掉）。**没有该机制的场景**（如扩展被关）由 agent 在阶段性汇报首行手写同一句、用 `\x1b[1;31m…\x1b[0m` 包裹；确认全部回复到齐的汇报才不带，拿不准就带。
   - **为什么**：阶段性汇报写得太像总结报告，用户不细看会以为任务全部完成（曾因此在等回执期间差点关掉会话）。
 

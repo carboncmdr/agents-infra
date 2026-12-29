@@ -30,13 +30,16 @@
  *      静默积攒，AI 空闲后合并为一条摘要发出（单条照旧附输出尾部；合并批次只列
  *      id / 状态 / 日志路径、不带尾部——AI 按需读日志，避免上下文被过期尾部灌满）。
  *
- * 与全局 agent-wait-banner 扩展联动：后台任务运行期间通过 pi.events 发
- * `agent-wait-banner:activity`（`{ source: "background-tasks", active }`），
- * 会话界面 footer 以红色字体显示 `Background task(s) running: N. Please wait!`；
- * 全部任务结束即撤。
+ * 与全局 agent-wait-banner 扩展联动：后台命令进程运行期间通过 pi.events 发
+ * `agent-wait-banner:activity`（`{ source: "background-tasks", active }`），让 footer 立刻
+ * 刷新进程清单；footer 上的统一文案是 `Background processes running: N. Please wait!`
+ * （2026-12-29 用户改：后台命令与后台 pi 会话统一叫 bg-process，不再分 Task / session）。
+ * 本扩展同时把任务写成 process-tree 节点（`state/process-trees/<tmux 会话名>.json`，kind=task），
+ * 让 footer 与清理能按 process-tree 归组（见 agent-call.ts 的 process-tree 说明）。
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -80,6 +83,9 @@ interface PendingNote {
 
 /** 探测间隔：tmux 会话是否还在（秒级足够，开销可忽略）。 */
 const POLL_MS = 2000;
+
+/** process-tree 节点目录（与 agent-call.ts 同一张表；2026-12-29 改：session-tree → process-tree）。 */
+const TREE_DIR = path.join(os.homedir(), ".pi", "agent", "state", "process-trees");
 
 /**
  * wrapper 里保留的环境变量（白名单）。
@@ -218,27 +224,59 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 	const ACTIVITY_EVENT = "agent-wait-banner:activity";
 	const ACTIVITY_SOURCE = "background-tasks";
 	let runningCount = 0;
-	/**
-	 * 运行中任务的**可读标签**（2026-12-28 用户立：footer 要写清具体是什么任务，
-	 * 不能只报个数）。优先用调用方传的 `label`，没传就退到命令行前 60 字。
-	 */
-	const runningTaskLabels = (): string[] => {
-		const labels: string[] = [];
-		for (const task of tasks.values()) {
-			if (!task.counted) continue;
-			const label = (task.label || "").trim() || task.command.trim().slice(0, 60);
-			labels.push(`${task.id} ${label}`);
+	/** 本会话的 process-tree 树根（环境变量继承；不在 tmux 里的会话自己是根）。 */
+	let treeRoot = "";
+	const refreshTreeRoot = (ctx?: ExtensionContext): void => {
+		const env = (process.env.PI_PROCESS_ROOT ?? process.env.PI_TREE_ROOT ?? process.env.PI_CHAIN_ROOT ?? "").trim();
+		if (env) {
+			treeRoot = env;
+			return;
 		}
-		return labels;
+		if (process.env.TMUX) {
+			treeRoot = ""; // 被拉起的节点没带树根：留空，等归属解析（不凭空自封为根）
+			return;
+		}
+		try {
+			treeRoot = String(ctx?.sessionManager?.getSessionId?.() ?? "");
+		} catch {
+			treeRoot = "";
+		}
+	};
+	/**
+	 * 任务的可读标签（footer 明细用）：优先用调用方传的 `label`，没传就退到命令行前 60 字。
+	 */
+	const taskLabel = (task: BgTask): string => (task.label || "").trim() || task.command.trim().slice(0, 60);
+	/**
+	 * 把后台命令登记成 process-tree 节点（`<tmux 会话名>.json`，kind=task）：
+	 * footer 靠它认归属与显示标签，清理靠它划边界（2026-12-29 用户改：bg-task 与 bg-session 统一为 bg-process）。
+	 */
+	const writeTaskNode = (task: BgTask): void => {
+		if (!task.session || !treeRoot) return;
+		try {
+			fs.mkdirSync(TREE_DIR, { recursive: true });
+			fs.writeFileSync(
+				path.join(TREE_DIR, `${task.session}.json`),
+				JSON.stringify(
+					{ kind: "task", root: treeRoot, cwd: task.cwd, label: taskLabel(task), updatedAt: Date.now() },
+					null,
+					2,
+				),
+			);
+		} catch {
+			// 写不进去只影响 footer 的归属显示，不影响任务本身
+		}
+	};
+	const removeTaskNode = (session: string): void => {
+		try {
+			fs.rmSync(path.join(TREE_DIR, `${session}.json`), { force: true });
+		} catch {
+			// 删不掉只多留一条过期节点：footer 不会显示（tmux 会话已不存在）
+		}
 	};
 	const publishActivity = (active: boolean): void => {
 		try {
-			pi.events.emit(ACTIVITY_EVENT, {
-				source: ACTIVITY_SOURCE,
-				active,
-				count: runningCount,
-				labels: active ? runningTaskLabels() : [],
-			});
+			// 载荷只带 source / active：footer 收到即重扫 tmux 进程清单（计数以实际进程为唯一准绳）。
+			pi.events.emit(ACTIVITY_EVENT, { source: ACTIVITY_SOURCE, active, count: runningCount });
 		} catch {
 			// 事件总线不可用时忽略（提醒是增强项，不影响任务本身）
 		}
@@ -377,6 +415,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 		task.status = status;
 		task.endedAt = Date.now();
 		task.note = note;
+		removeTaskNode(task.session);
 		releaseCount(task);
 		if (!shuttingDown) notifyCompletion(task);
 	}
@@ -415,6 +454,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 	 * 读回 meta JSON 恢复登记，继续探测与通知，工作不丢。
 	 */
 	function adoptOrphans(ctx?: ExtensionContext): void {
+		refreshTreeRoot(ctx);
 		const slug = sessionSlug(ctx);
 		const prefix = `pi-bg-${sessionTail(slug)}-`;
 		const cwd = sessionCwd(ctx);
@@ -448,6 +488,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 				counted: true,
 			};
 			tasks.set(id, task);
+			writeTaskNode(task);
 			runningCount += 1;
 			const n = Number.parseInt(id.replace(/^bg-/, ""), 10);
 			if (Number.isFinite(n) && n >= counter) counter = n;
@@ -534,6 +575,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 				};
 				tasks.set(id, task);
 				runningCount += 1;
+				writeTaskNode(task);
 				publishActivity(true);
 				ensurePoll();
 				try {
@@ -686,6 +728,7 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		shuttingDown = false;
 		agentBusy = false;
+		refreshTreeRoot(ctx);
 		if (flushTimer) {
 			clearTimeout(flushTimer);
 			flushTimer = undefined;

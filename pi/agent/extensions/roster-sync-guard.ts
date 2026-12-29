@@ -19,8 +19,9 @@
  *   所以：
  *   1. 写了 registry 的会话是 Kit 会话（cwd 在 assistant-agent / carboncmdr）→ 当场插话，
  *      让它在同一批里补齐（本来就是它自己的任务、自己的树）。
- *   2. 写了 registry 的会话不是 Kit 会话 → **在它的 session-tree 内部新开一个 Kit 子会话**
- *      （`pi -n Kit`，继承 `PI_TREE_ROOT` / `PI_CHAIN_ROOT`），把漂移内容与处理规矩交给它；
+ *   2. 写了 registry 的会话不是 Kit 会话 → **在它的 process-tree 内部新开一个 Kit 子会话**
+ *      （`pi -n Kit`，继承 `PI_PROCESS_ROOT`（旧名 `PI_TREE_ROOT` / `PI_CHAIN_ROOT` 兼容）），
+ *      把漂移内容与处理规矩交给它；
  *      原会话只弹一行「已交给树内 Kit 子会话」，**不插话、不写任务内容**。
  *   3. 每轮收尾（agent_settled）**不再做跨会话兜底提醒**——只有本会话自己写过 registry
  *      时才复核一次；与自己无关的漂移一律不通知（避免再次打扰无关会话）。
@@ -136,7 +137,12 @@ function kitOwned(cwd: string): boolean {
 /** 本会话 id 与 tree-root（与 agent-call.ts 同口径：环境变量继承，没有就是自己）。 */
 function identity(): { id: string; root: string } {
 	const id = (process.env.PI_INTERCOM_SESSION_ID ?? process.env.PI_SESSION_ID ?? "").trim();
-	const root = (process.env.PI_TREE_ROOT ?? process.env.PI_CHAIN_ROOT ?? "").trim() || id;
+	const root = (
+		process.env.PI_PROCESS_ROOT ??
+		process.env.PI_TREE_ROOT ??
+		process.env.PI_CHAIN_ROOT ??
+		""
+	).trim() || id;
 	return { id, root };
 }
 
@@ -182,7 +188,7 @@ const CHILD_TASK =
 	`有意暂不同步的（如描述语待用户确认）写进 \`~/.pi/agent/patch/roster-sync/allowlist.json\` 并注明理由。\n\n` +
 	`注意：不修改 registry（那不属于你）、不碰别人的项目；做完直接结束本会话，不要向根会话发消息。`;
 
-/** 在「写了 registry 的那个会话」的 session-tree 内新开一个 Kit 子会话，把名册同步交给它。 */
+/** 在「写了 registry 的那个会话」的 process-tree 内新开一个 Kit 子会话，把名册同步交给它。 */
 async function spawnKitChild(
 	pi: ExtensionAPI,
 	ctx: { cwd: string; ui: { notify: (msg: string, level?: string) => void } },
@@ -201,7 +207,7 @@ async function spawnKitChild(
 	const before = new Set((await listSessions(pi)).map((s) => s.id));
 	const tmuxName = `pi-Kit-roster-${Date.now().toString(36)}`;
 	const bin = process.env.PI_AGENT_BIN ?? "pi";
-	const envPrefix = `env PI_CHAIN_ROOT=${root} PI_TREE_ROOT=${root} `;
+	const envPrefix = `env PI_PROCESS_ROOT=${root} PI_TREE_ROOT=${root} PI_CHAIN_ROOT=${root} `;
 	const start = await pi.exec(
 		"tmux",
 		// `-a` 必带：后台 tmux 会话没人应答「信任本项目」提示，不带会卡死（2026-11-07 实测）

@@ -7,6 +7,20 @@
  * Please wait!」——首字母大写、带运行中任务数；2026-12-04 起状态栏文案统一英文；
  * 2026-12-27 用户要求首字母大写并写明有几个任务在运行）。
  *
+ * ## 2026-12-29 修订（bg-task 与 bg-session 统一为 bg-process，session-tree → process-tree）
+ *
+ * 用户要求：不再分「后台任务（backgroundRun 的命令）」和「后台会话（pi 会话）」——两者都是
+ * 本 process-tree 里的一个进程，统一叫 **bg-process**：
+ *   - 汇总行只一句：`Background process running: 1. Please wait!` /
+ *     `Background processes running: N. Please wait!`（不再 Task / session 两条各自计数）；
+ *   - 明细行统一一个前缀：`* <标签> (<tmux 会话名>)`——pi 会话是 `目录 [分支]`，后台命令是任务标签；
+ *   - 计数以实际进程为唯一准绳：每次重扫 tmux，后台命令的 `agent-wait-banner:activity` 事件
+ *     只当刷新信号（不再按来源单独计数）；
+ *   - 等到回复（send / ask / ask 超时后继续等）单独成句：`Waiting for <名字> response...` /
+ *     `Waiting for N reply/replies...`（2026-12-29 前这部分被攒进「Background task」计数，
+ *     导致数字里并不都是真进程）。
+ *   - 归属改读 process-tree 节点（`state/process-trees/`，旧目录 `state/trees/` 只读兜底）。
+ *
  * ## 2026-10-11 重做（用户反馈后的第三版行为）
  *
  * 旧版（判定精化版）的两个动作被用户指出四个问题：
@@ -25,13 +39,13 @@
  *   - **显示时机：仅在「还有未完活动」且「会话静止（不在干活）」时显示**——
  *     agent 干活期间（agent_start..agent_settled）隐藏（用户看着输出、不需要提醒），
  *     停下后若仍有活动则显示；活动全部结束立即撤下。
- *   - **活动来源**（任一成立即视为「还有后台进程在运行」）：
+ *   - **活动来源**（任一成立即视为「还有后台活动」）：
  *       1) send 类委派（`agentCall` mode=send / `intercom` action=send|handover）
  *          发出后未收到回信；
  *       2) ask 类调用（`agentCall` 默认 / `intercom` action=ask）阻塞中；
- *       3) 其它扩展上报的活跃活动（pi.events 事件 `agent-wait-banner:activity`，
- *          载荷 `{ source: string, active: boolean }`）——项目扩展可用它把自家
- *          后台任务接进提醒（当前接入：trading-agent 的 `backgroundRun`）。
+ *       3) 本 process-tree 里在跑的 bg-process（tmux 会话 `pi-*`：后台命令 `pi-bg-*` /
+ *          `pi-mm-*` 与后台 pi 会话）——2026-12-29 起由 process-tree 节点判归属，
+ *          其它 extension 发 `agent-wait-banner:activity` 事件只是「立刻重扫」的刷新信号。
  *   - **清窗**：
  *       - 用户输入（message_start role=user）→ 全部清空（自愈兜底）；
  *       - send 类消息写明「无需回复」（无需回信）→ 不点亮提醒（主动判断，见文末修订）；
@@ -71,121 +85,78 @@
  *      超时自动撤销（防「标记写漏或无法判断」时长期误报）。
  */
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-/** subagent chain 状态文件（agent-call.ts 写入；2026-12-28 链条隔离）。 */
-const CHAIN_STATE = join(homedir(), ".pi", "agent", "state", "subagent-chains.json");
-
-interface ChainStateFile {
-	sessions: Record<string, { root: string; cwd?: string; updatedAt: number }>;
-	tmux: Record<string, string>;
-}
-
-function readChainState(): ChainStateFile {
-	try {
-		const raw = JSON.parse(readFileSync(CHAIN_STATE, "utf8")) as Partial<ChainStateFile>;
-		return { sessions: raw.sessions ?? {}, tmux: raw.tmux ?? {} };
-	} catch {
-		return { sessions: {}, tmux: {} };
-	}
-}
-
-function writeChainState(state: ChainStateFile): void {
-	try {
-		writeFileSync(CHAIN_STATE, JSON.stringify(state, null, 2));
-	} catch {
-		// 写不进去只影响归属登记的持久化，不影响本次显示
-	}
-}
-
 /**
- * 找到某个会话的 JSONL 记录文件（`~/.pi/agent/sessions/<cwd-slug>/<ts>_<id>.jsonl`）。
- * 只用于「任务相似度」归属推断，不读内容做汇报。
+ * process-tree 节点（2026-12-29 用户改：原 session-tree / subagent chain 统一为 process-tree，
+ * 后台任务与后台会话统一叫 bg-process）。节点由 agent-call.ts（pi 会话）与 background-tasks.ts
+ * （后台命令）写入 `state/process-trees/<节点 id>.json`：
+ *   - pi 会话：`<sessionId>.json` = { kind: "session", root, cwd, tmux? }
+ *   - 后台命令：`<tmux 会话名>.json` = { kind: "task", root, cwd, label? }
+ * 旧目录 `state/trees/`（改名前留下的记录）只读兜底。
  */
-function sessionFileOf(sessionId: string): string | undefined {
-	try {
-		const root = join(homedir(), ".pi", "agent", "sessions");
-		for (const dir of readdirSync(root)) {
-			const full = join(root, dir);
-			let files: string[] = [];
-			try {
-				files = readdirSync(full);
-			} catch {
-				continue;
-			}
-			const hit = files.find((f) => f.endsWith(".jsonl") && f.includes(sessionId));
-			if (hit) return join(full, hit);
+const TREE_DIR = join(homedir(), ".pi", "agent", "state", "process-trees");
+const LEGACY_TREE_DIR = join(homedir(), ".pi", "agent", "state", "trees");
+
+type ProcessKind = "session" | "task";
+interface ProcessNode {
+	kind: ProcessKind;
+	root: string;
+	cwd?: string;
+	tmux?: string;
+	label?: string;
+}
+
+function parseProcessNode(raw: unknown): ProcessNode | undefined {
+	const node = raw as Partial<ProcessNode> | null;
+	if (!node || typeof node.root !== "string" || !node.root) return undefined;
+	return {
+		kind: node.kind === "task" ? "task" : "session",
+		root: node.root,
+		cwd: typeof node.cwd === "string" ? node.cwd : undefined,
+		tmux: typeof node.tmux === "string" ? node.tmux : undefined,
+		label: typeof node.label === "string" ? node.label : undefined,
+	};
+}
+
+/** 读全部节点（新目录覆盖旧目录的同名记录）；坏文件跳过。 */
+function readTreeNodes(): Array<{ id: string; node: ProcessNode }> {
+	const out = new Map<string, ProcessNode>();
+	for (const dir of [LEGACY_TREE_DIR, TREE_DIR]) {
+		let names: string[] = [];
+		try {
+			names = readdirSync(dir);
+		} catch {
+			continue;
 		}
-	} catch {
-		// 读不到就当没有记录
+		for (const name of names) {
+			if (!name.endsWith(".json")) continue;
+			try {
+				const node = parseProcessNode(JSON.parse(readFileSync(join(dir, name), "utf8")));
+				if (node) out.set(name.slice(0, -5), node);
+			} catch {
+				// 坏文件跳过
+			}
+		}
+	}
+	return [...out.entries()].map(([id, node]) => ({ id, node }));
+}
+
+/** 读单个节点（新目录优先、旧目录兜底）。 */
+function readTreeNode(id: string): ProcessNode | undefined {
+	if (!id) return undefined;
+	for (const dir of [TREE_DIR, LEGACY_TREE_DIR]) {
+		try {
+			const node = parseProcessNode(JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")));
+			if (node) return node;
+		} catch {
+			// 继续看下一个目录
+		}
 	}
 	return undefined;
-}
-
-/** 从会话记录文件名里取完整 ULID（intercom list 只给 8 位短 id，短 id 会撞车）。 */
-function fullSessionIdOf(shortId: string): string {
-	const path = sessionFileOf(shortId);
-	const hit = path ? /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/.exec(path) : null;
-	return hit?.[1] ?? shortId;
-}
-
-/** 取会话的「任务指纹」：开头几条用户的 / 跨会话注入的文本，归一成 token 集合。 */
-function taskTokensOf(sessionId: string): Set<string> {
-	const tokens = new Set<string>();
-	const path = sessionFileOf(sessionId);
-	if (!path) return tokens;
-	let raw = "";
-	try {
-		raw = readFileSync(path, "utf8");
-	} catch {
-		return tokens;
-	}
-	const texts: string[] = [];
-	for (const line of raw.split("\n").slice(0, 60)) {
-		if (!line.trim()) continue;
-		try {
-			const entry = JSON.parse(line) as {
-				type?: string;
-				customType?: string;
-				content?: unknown;
-				message?: { role?: string; content?: unknown };
-			};
-			if (entry.type === "custom_message" && entry.customType === "intercom_message") {
-				if (typeof entry.content === "string") texts.push(entry.content);
-			} else if (entry.type === "message" && entry.message?.role === "user") {
-				const content = entry.message.content;
-				if (typeof content === "string") texts.push(content);
-				else if (Array.isArray(content)) {
-					for (const part of content) {
-						const text = (part as { text?: unknown })?.text;
-						if (typeof text === "string") texts.push(text);
-					}
-				}
-			}
-		} catch {
-			// 单行坏掉就跳过
-		}
-		if (texts.join("").length > 1200) break;
-	}
-	const text = texts.join(" ").toLowerCase();
-	// token：拉丁词 + 中文 bigram（粗粒度但足够区分「改名 / 名册 / 发版 / ci」这类任务主题）
-	for (const word of text.match(/[a-z][a-z0-9_.-]{2,}/g) ?? []) tokens.add(word);
-	const cjk = text.replace(/[^\u4e00-\u9fff]/g, " ");
-	for (const run of cjk.split(/\s+/)) {
-		for (let i = 0; i + 1 < run.length; i += 1) tokens.add(run.slice(i, i + 2));
-	}
-	return tokens;
-}
-
-/** 余弦相似度（token 集合）。 */
-function similarity(a: Set<string>, b: Set<string>): number {
-	if (a.size === 0 || b.size === 0) return 0;
-	let shared = 0;
-	for (const token of a) if (b.has(token)) shared += 1;
-	return shared / Math.sqrt(a.size * b.size);
 }
 
 /** pi-intercom CLI（与 agent-call.ts 同一探测顺序）。 */
@@ -270,75 +241,52 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 * 与 pendingSends 的区别：这是「调用已经返回、但对方还没回」的状态（2026-12-16）。
 	 */
 	const pendingLateWaits = new Map<string, { peer: string; since: number }>();
-	/** 外部上报的活跃活动来源 → 该来源的运行中任务数（未提供 count 时按 1 计）。 */
-	const activeSources = new Map<string, number>();
-	/** 各来源上报的具体任务标签（2026-12-28：footer 要能看出是什么任务）。 */
-	const sourceLabels = new Map<string, string[]>();
-	/** 本会话的 subagent tree-root（2026-12-28 链条隔离：footer 只显示同 chain 的后台会话）。 */
-	let myChainRoot = "";
+	/** 本会话的 process-tree 树根（tree-root；footer 只看本树的 bg-process）。 */
+	let myTreeRoot = "";
+	/** 本会话 sessionId（孤儿看门狗用）。 */
+	let mySessionId = "";
 	/** agent 是否在干活（agent_start..agent_settled 之间）。 */
 	let busy = false;
 	/** 最近一次事件里的 ctx（供事件总线回调与兜底轮询使用）。 */
 	let latestCtx: ExtensionContext | undefined;
 	/**
-	 * 其它仍在运行的 pi 会话（tmux 会话 `pi-*`，排除 `pi-bg-*` 后台任务与自身所在会话）。
-	 * 2026-12-27 用户立：后台 pi-session 也要提示；2026-12-28 再改：**要写出具体在干什么**，
-	 * 光报「pi session」不算任务——标签取该会话所在目录名（worktree / 项目名，和 worktree 命名同口径）。
+	 * 本 process-tree 里仍在运行的 bg-process（后台 pi 会话 + 后台命令，2026-12-29 统一口径）。
+	 * 每项由 tmux 会话名标识（pi-* 会话名是进程的钥匙），label 是给人看的明细内容：
+	 *   - 后台 pi 会话：`目录 [分支] (pi-<名字>)`，解析不出归属的标 `未归属 · …`；
+	 *   - 后台命令：`<任务标签> (pi-bg-<…>)`（标签来自 process-tree 节点）。
+	 * 已完成的 pi 会话（intercom status=idle）不列入（2026-12-28 用户立：不在 footer 展示）。
 	 */
-	let backgroundSessionItems: Array<{ session: string; label: string }> = [];
-	/** 已完成的会话（pi-intercom 里 status=idle）：绿色显示在 Completed 段（2026-12-28 用户立）。 */
-	let completedSessionNames = new Set<string>();
+	let processItems: Array<{ tmux: string; kind: ProcessKind; label: string; root: string }> = [];
+	/** 已经就「归属解析不出来」提示过的会话名（每个只提示一次，免得每 30 秒刷屏）。 */
+	const notifiedUnresolved = new Set<string>();
 
 	const hasActivity = (): boolean =>
 		pendingSends.size > 0 ||
 		pendingAsks.size > 0 ||
 		pendingLateWaits.size > 0 ||
-		activeSources.size > 0 ||
-		backgroundSessionItems.length > 0;
-
-	/** 运行中的后台任务数：外部上报的计数 + 未回信的 send 委派 + 阻塞中的 ask。 */
-	const runningTaskCount = (): number => {
-		let count = pendingSends.size + pendingAsks.size;
-		for (const n of activeSources.values()) count += n;
-		return count;
-	};
+		processItems.length > 0;
 
 	/**
-	 * 状态行文案：写明运行中的任务数（首字母大写、简洁）；
-	 * 有具名等待对象（ask 超时后仍在等回信）时点名并附上任务数。
+	 * 汇总行文案（状态栏统一英文；首字母大写、写明数量）：
+	 *   - 有未回信的委派 / 阻塞中的 ask / 超时后仍在等回信 → `Waiting for <名字> response...`；
+	 *   - 本树有在跑的进程 → `Background process running: 1. Please wait!` /
+	 *     `Background processes running: N. Please wait!`（2026-12-29 用户改：统一叫 process）。
 	 */
 	const bannerText = (): string => {
-		const count = runningTaskCount();
+		const parts: string[] = [];
 		const peers = [...new Set([...pendingLateWaits.values()].map((entry) => entry.peer))];
-		let taskPart: string;
-		if (peers.length === 0) {
-			taskPart =
-				count === 0
-					? ""
-					: count === 1
-						? "Background task running: 1. Please wait!"
-						: `Background tasks running: ${count}. Please wait!`;
-		} else {
-			const named = `Waiting for ${peers.join(", ")} response...`;
-			taskPart = count > 0 ? `${named} (+${count} background ${count === 1 ? "task" : "tasks"})` : named;
+		const waits = pendingSends.size + pendingAsks.size + pendingLateWaits.size;
+		if (peers.length > 0) {
+			parts.push(`Waiting for ${peers.join(", ")} response...`);
+		} else if (waits > 0) {
+			parts.push(`Waiting for ${waits} ${waits === 1 ? "reply" : "replies"}...`);
 		}
-		// 2026-12-28 用户立：汇总行只统计**正在运行**的会话；全部完成时这一行不显示（只留绿色 Completed 段）
-		const sessionCount = backgroundSessionItems.filter((item) => !completedSessionNames.has(item.session)).length;
-		const sessionPart =
-			sessionCount > 0
-				? sessionCount === 1
-					? "Background session running: 1. Please wait!"
-					: `Background sessions running: ${sessionCount}. Please wait!`
-				: "";
-		if (taskPart && sessionPart) return `${taskPart} ${sessionPart}`;
-		return taskPart || sessionPart;
+		const n = processItems.length;
+		if (n === 1) parts.push("Background process running: 1. Please wait!");
+		else if (n > 1) parts.push(`Background processes running: ${n}. Please wait!`);
+		return parts.join(" ");
 	};
 
-	/**
-	 * 统计仍在运行的其它 pi 会话（2026-12-27 用户立：footer 也要提示后台 pi-session）。
-	 * 口径：tmux 会话名 `pi-*`，排除 `pi-bg-*`（backgroundRun 任务，另有任务计数）与自身所在会话。
-	 * 不读任何会话内容，只数个数。
-	 */
 	/** 该目录当前所在分支（读不到 / 非 git 目录返回空串）。 */
 	const currentBranch = async (dir: string): Promise<string> => {
 		if (!dir) return "";
@@ -350,7 +298,26 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		}
 	};
 
-	const refreshBackgroundSessions = async (): Promise<void> => {
+	/** 自己所在的 tmux 会话名（不在 tmux 里 / 取不到时返回空串）。 */
+	const ownTmux = async (): Promise<string> => {
+		const pane = process.env.TMUX_PANE ?? "";
+		if (!process.env.TMUX || !pane) return "";
+		try {
+			const r = await pi.exec("tmux", ["display-message", "-p", "-t", pane, "#S"], { timeout: 3_000 });
+			return r.code === 0 ? String(r.stdout ?? "").trim() : "";
+		} catch {
+			return "";
+		}
+	};
+
+	/**
+	 * 扫一遍本 process-tree 的 bg-process（2026-12-27 / 12-28 / 12-29 用户立）。
+	 * 口径：tmux 会话 `pi-*` —— `pi-bg-*` / `pi-mm-*` 是后台命令，其余是后台 pi 会话；
+	 * 排除自身所在会话，pi 会话还排除有人附着的（用户正在看就不算「后台」）。
+	 * 归属：process-tree 节点的 `root`（该树的 tree-root）。本树的显示，别树的隐藏（跨树隔离），
+	 * 解析不出归属的标「未归属」照常显示（不许当成可清节点）。不读任何会话内容。
+	 */
+	const refreshProcesses = async (): Promise<void> => {
 		try {
 			const r = await pi.exec(
 				"tmux",
@@ -364,190 +331,115 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 							.map((line) => line.trim())
 							.filter(Boolean)
 					: [];
-			let own = "";
-			if (process.env.TMUX) {
-				try {
-					const o = await pi.exec("tmux", ["display-message", "-p", "#S"], { timeout: 5_000 });
-					if (o.code === 0) own = String(o.stdout ?? "").trim();
-				} catch {
-					// 忽略：取不到自身会话名就不排除
-				}
+			const own = await ownTmux();
+			const nodes = readTreeNodes();
+			const byId = new Map(nodes.map(({ id, node }) => [id, node]));
+			const byTmux = new Map<string, ProcessNode>();
+			for (const { id, node } of nodes) {
+				if (node.kind === "task") byTmux.set(id, node); // 后台命令节点：文件名就是 tmux 会话名
+				if (node.tmux) byTmux.set(node.tmux, node);
 			}
-			const state = readChainState();
-			const candidates: Array<{ session: string; path: string }> = [];
-			for (const row of rows) {
-				const [session, path, attachedRaw] = row.split("\t");
-				if (!session || !session.startsWith("pi-") || session.startsWith("pi-bg-") || session === own) continue;
-				const attached = Number.parseInt(attachedRaw ?? "0", 10) || 0;
-				if (attached > 0) continue;
-				candidates.push({ session, path: path ?? "" });
-			}
-			// 2026-12-28 用户立：**归属未登记 = 异常**，必须先明确归属、再按归属显示（不能「不确定就放行」）。
-			// 解析：tmux 名 `pi-<别名>` → intercom 会话列表里匹配别名拿 session id → 查它登记的 tree-root；
-			// 若它自己也没登记（功能上线前起好的历史会话）就当场补登记为「自己是根」（独立成链），写回状态并
-			// 给用户一条一次性说明；完全解析不出来的（没注册到 intercom）单独告警、暂不显示。
-			const unregistered = candidates.filter((c) => !state.tmux[c.session]);
-			if (unregistered.length > 0) {
-				let listed: Array<{ name?: string; id?: string; cwd?: string }> = [];
-				try {
-					const r = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 15_000 });
-					if (r.code === 0) {
-						listed =
-							(JSON.parse(String(r.stdout ?? "{}")) as {
-								sessions?: Array<{ name?: string; id?: string; cwd?: string }>;
-							}).sessions ?? [];
-					}
-				} catch {
-					// 列不出来：本轮跳过，下一轮再试
-				}
-				const resolved: string[] = [];
-				const resolvedDetail: string[] = [];
-				const unresolved: string[] = [];
-				for (const candidate of unregistered) {
-					const alias = candidate.session.slice("pi-".length);
-					// 解析顺序（2026-12-28 修正：同名多开时要能对上）：
-					// 1) 名字 + cwd 都唯一匹配；2) 只按 cwd 唯一匹配；3) 只按名字唯一匹配；否则视为解析失败。
-					const byName = listed.filter((item) => item.name === alias || (item.id ?? "").startsWith(alias));
-					const byCwd = listed.filter((item) => item.cwd === candidate.path);
-					const both = byName.filter((item) => item.cwd === candidate.path);
-					const match =
-						both.length === 1
-							? both[0]
-							: byCwd.length === 1
-								? byCwd[0]
-								: byName.length === 1
-									? byName[0]
-									: undefined;
-					if (!match?.id) {
-						unresolved.push(candidate.session);
-						continue;
-					}
-					const fullId = fullSessionIdOf(match.id);
-					let root = state.sessions[fullId]?.root ?? "";
-					if (!root) {
-						// 没有登记 → 不能自己当根（tree-root只能是前端会话，2026-12-28 用户立）。
-						// 改用**任务相似度**：拿它的任务指纹与已知前端会话（自己就是根的那些）比，
-						// 取相似度最高者；要求分数够高且与第二名有明显差距，否则仍判异常。
-						const targetTokens = taskTokensOf(fullId);
-						const targetBranch = await currentBranch(candidate.path);
-						const scored: Array<{ root: string; score: number; detail: string }> = [];
-						for (const [candidateId, record] of Object.entries(state.sessions)) {
-							if (candidateId === fullId) continue;
-							if (record.root !== candidateId) continue; // 只看前端（自根）
-							// 上下文相似度（2026-12-28 用户建议）：任务指纹之外，再加「同一项目目录 /
-							// 同一分支 / 同一 cwd」这几项可验证的上下文信号。
-							let context = 0;
-							const detail: string[] = [];
-							const candidateCwd = record.cwd ?? "";
-							if (candidateCwd && candidate.path && candidateCwd === candidate.path) {
-								context += 0.5;
-								detail.push("same-cwd");
-							} else if (candidateCwd && candidate.path && (candidate.path.startsWith(candidateCwd) || candidateCwd.startsWith(candidate.path))) {
-								context += 0.3;
-								detail.push("same-project");
-							}
-							if (targetBranch) {
-								const candidateBranch = await currentBranch(candidateCwd);
-								if (candidateBranch && candidateBranch === targetBranch) {
-									context += 0.15;
-									detail.push("same-branch");
-								}
-							}
-							const taskScore = similarity(targetTokens, taskTokensOf(candidateId));
-							const score = Math.min(1, taskScore + context);
-							if (score > 0) scored.push({ root: candidateId, score, detail: [...detail, `task=${taskScore.toFixed(2)}`].join(",") });
-						}
-						scored.sort((a, b) => b.score - a.score);
-						const best = scored[0];
-						const second = scored[1];
-						const decisive = best && best.score >= 0.45 && (!second || best.score - second.score >= 0.1);
-						if (!decisive) {
-							unresolved.push(
-								`${candidate.session}（上下文+任务相似度不足${best ? `，最高 ${best.score.toFixed(2)} ${best.detail}` : ""}）`,
-							);
-							continue;
-						}
-						root = best.root;
-						state.sessions[fullId] = { root, cwd: candidate.path, updatedAt: Date.now() };
-						resolvedDetail.push(`${candidate.session} ↔ tree ${root.slice(0, 8)}…（${best.detail}）`);
-					}
-					state.tmux[candidate.session] = root;
-					resolved.push(`${candidate.session} → ${root === myChainRoot ? "本 tree" : `tree ${root.slice(0, 8)}…`}`);
-				}
-				writeChainState(state);
-				if (resolved.length > 0 && latestCtx) {
-					try {
-						const detail = resolvedDetail.length > 0 ? `\n依据：${resolvedDetail.join("；")}` : "";
-						latestCtx.ui.notify(`[chain] 已补齐 ${resolved.length} 个后台会话的归属：${resolved.join("；")}${detail}`, "info");
-					} catch {
-						// 通知失败不影响显示
-					}
-				}
-				if (unresolved.length > 0 && latestCtx) {
-					try {
-						latestCtx.ui.notify(
-							`[chain] 仍有 ${unresolved.length} 个后台会话无法解析归属（未注册到 intercom）：${unresolved.join("、")}`,
-							"warn",
-						);
-					} catch {
-						// 同上
-					}
-				}
-			}
-			const items: Array<{ session: string; label: string }> = [];
-			// tree-root只能是前端会话：能沿 root 上溯到一个「不是 tmux 起出来的」会话才算真归属。
-			// 取各会话的 pi-intercom 状态（idle = 已完成，非 idle = 在跑）
-			const statusByCwd = new Map<string, string>();
-			try {
-				const listed = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 10_000 });
-				if (listed.code === 0) {
-					const parsed = JSON.parse(String(listed.stdout ?? "{}")) as {
-						sessions?: Array<{ cwd?: string; status?: string }>;
-					};
-					for (const item of parsed.sessions ?? []) {
-						if (item.cwd && item.status) statusByCwd.set(item.cwd, item.status);
-					}
-				}
-			} catch {
-				// 取不到就先都当运行中
-			}
-			const completedNames = new Set<string>();
-			const tmuxBackedRoots = new Set(Object.values(state.tmux));
 			const topRootOf = (id: string): string => {
 				let current = id;
 				for (let i = 0; i < 8; i += 1) {
-					const record = state.sessions[current];
-					if (!record || record.root === current) return current;
-					current = record.root;
+					const node = byId.get(current);
+					if (!node || node.root === current) return current;
+					current = node.root;
 				}
 				return current;
 			};
-			for (const candidate of candidates) {
-				const sessionRoot = state.tmux[candidate.session];
-				if (!sessionRoot) continue; // 解析失败的已单独告警，等下一轮
-				const top = topRootOf(sessionRoot);
-				const belongsToMe = myChainRoot && (sessionRoot === myChainRoot || top === myChainRoot);
-				// 只隐藏「确实属于另一个**前端**」的会话；上溯落在 tmux 起的会话上说明链条本身没有前端
-				// 根（历史遗留 / 拉起时没带 PI_CHAIN_ROOT）→ 归为「未归属」照常显示，别让用户看不到。
-				const isRealFrontEnd = !tmuxBackedRoots.has(top);
-				if (!belongsToMe && isRealFrontEnd) continue;
-				const branch = await currentBranch(candidate.path);
-				const folder = candidate.path.split("/").filter(Boolean).pop() ?? "";
-				const base = branch ? `${folder || candidate.session} [${branch}]` : folder || candidate.session;
-				const label = belongsToMe ? base : `未归属 · ${base}`;
-				if (statusByCwd.get(candidate.path) === "idle") {
-					completedNames.add(candidate.session);
-					continue; // 2026-12-28 用户立：已完成的会话不在 footer 展示
+			const belongsToMe = (root: string): boolean =>
+				myTreeRoot !== "" && (root === myTreeRoot || topRootOf(root) === myTreeRoot);
+
+			// 后台命令节点缺记录时（旧节点 / 登记失败）：从 tmux 名 pi-bg-<父会话尾号>-<id> 反推父会话再取树根。
+			const rootOfTask = (name: string): string => {
+				const m = /^pi-bg-([A-Za-z0-9]+)-/.exec(name);
+				if (!m) return "";
+				const tail = m[1];
+				for (const { id, node } of nodes) {
+					if (node.kind !== "session") continue;
+					if (id.replace(/[^A-Za-z0-9]/g, "").endsWith(tail)) return node.root;
 				}
-				items.push({ session: candidate.session, label });
+				return "";
+			};
+
+			// pi 会话状态（intercom）：判已完成（idle 不展示），以及给未登记节点的会话反查 session-id。
+			type IntercomRow = { name?: string; id?: string; cwd?: string; status?: string };
+			let listed: IntercomRow[] | undefined;
+			const listIntercom = async (): Promise<IntercomRow[]> => {
+				if (listed) return listed;
+				try {
+					const res = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 10_000 });
+					listed =
+						res.code === 0
+							? ((JSON.parse(String(res.stdout ?? "{}")) as { sessions?: IntercomRow[] }).sessions ?? [])
+							: [];
+				} catch {
+					listed = [];
+				}
+				return listed;
+			};
+
+			const items: Array<{ tmux: string; kind: ProcessKind; label: string; root: string }> = [];
+			const unresolved: string[] = [];
+			for (const row of rows) {
+				const [name, path = "", attachedRaw = "0"] = row.split("\t");
+				if (!name || !name.startsWith("pi-") || name === own) continue;
+
+				// ① 后台命令（backgroundRun 的 pi-bg-* / macminiRun 的 pi-mm-*）
+				if (name.startsWith("pi-bg-") || name.startsWith("pi-mm-")) {
+					const node = byTmux.get(name);
+					const root = node?.root ?? rootOfTask(name);
+					if (root && !belongsToMe(root)) continue; // 别树的后台命令：不显示
+					const label = (node?.label ?? "").trim() || name.replace(/^pi-(bg|mm)-/, "");
+					items.push({ tmux: name, kind: "task", label, root });
+					continue;
+				}
+
+				// ② 后台 pi 会话
+				const attached = Number.parseInt(attachedRaw ?? "0", 10) || 0;
+				if (attached > 0) continue; // 有人在看：不算后台
+				// tmux 名 pi-<别名> → intercom 会话（名字 + cwd 唯一匹配，或唯一名字）→ session-id
+				const alias = name.slice("pi-".length);
+				const all = await listIntercom();
+				const byName = all.filter((s) => s.name === alias || (s.id ?? "").startsWith(alias));
+				const byCwd = all.filter((s) => s.cwd === path);
+				const both = byName.filter((s) => s.cwd === path);
+				const match =
+					both.length === 1 ? both[0] : byCwd.length === 1 ? byCwd[0] : byName.length === 1 ? byName[0] : undefined;
+				if (match?.status === "idle") continue; // 已完成的会话不在 footer 展示
+				const node = byTmux.get(name) ?? (match?.id ? byTmux.get(match.id) ?? readTreeNode(match.id) : undefined);
+				const root = node?.root ?? "";
+				if (root && !belongsToMe(root)) continue; // 别树的会话：跨树隔离，不显示
+				if (!root) unresolved.push(name);
+				const branch = await currentBranch(path);
+				const folder = path.split("/").filter(Boolean).pop() ?? "";
+				const base = branch ? `${folder || name} [${branch}]` : folder || name;
+				const label = root ? base : `未归属 · ${base}`;
+				items.push({ tmux: name, kind: "session", label, root });
 			}
-			completedSessionNames = completedNames;
+
+			const newlyUnresolved = unresolved.filter((name) => !notifiedUnresolved.has(name));
+			if (newlyUnresolved.length > 0) {
+				for (const name of newlyUnresolved) notifiedUnresolved.add(name);
+				try {
+					latestCtx?.ui?.notify(
+						`[process-tree] ${newlyUnresolved.length} 个后台会话解析不出归属：${newlyUnresolved.join("、")}（按「未归属」显示，不会被自动清理）`,
+						"warn",
+					);
+				} catch {
+					// 通知失败不影响显示
+				}
+			}
+
 			items.sort((a, b) => a.label.localeCompare(b.label));
 			const changed =
-				items.length !== backgroundSessionItems.length ||
-				items.some((item, index) => item.session !== backgroundSessionItems[index]?.session);
+				items.length !== processItems.length ||
+				items.some(
+					(item, index) => item.tmux !== processItems[index]?.tmux || item.label !== processItems[index]?.label,
+				);
 			if (changed) {
-				backgroundSessionItems = items;
+				processItems = items;
 				refresh();
 			}
 		} catch {
@@ -556,32 +448,23 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	};
 
 	/**
-	 * 明细行（每行一个任务，2026-12-28 用户立）：
-	 * - 后台任务：`backgroundRun` 上报的标签（没有标签就用命令前 60 字）；
-	 * - 后台会话：该会话所在目录名（worktree / 项目名——和 worktree 命名同口径，能看出在干什么）。
+	 * 明细行（2026-12-28 用户立：每行一个，统一「* 」前缀左顶格对齐；2026-12-29 统一为 bg-process）：
+	 * - 后台 pi 会话：`* 目录 [分支] (pi-<名字>)`；后台命令：`* <任务标签> (pi-bg-<…>)`；
+	 * - ask 超时后仍在等回信：`Waiting for <名字> response`。
 	 */
 	const taskDetailLines = (): string[] => {
-		const lines: string[] = [];
-		for (const [source, n] of activeSources) {
-			const labels = sourceLabels.get(source) ?? [];
-			if (labels.length > 0) {
-				for (const label of labels) lines.push(`* Task: ${label}`);
-			} else {
-				lines.push(`* Task: ${source} (${n})`);
-			}
-		}
-
+		const lines: string[] = processItems.map((item) => `* ${item.label} (${item.tmux})`);
 		for (const wait of pendingLateWaits.values()) {
 			lines.push(`Waiting for ${wait.peer} response`);
 		}
 		return lines;
 	};
 
-	// 渲染 footer 状态：还有活动且会话静止 → 显示（主题红色字体）；否则清除（防御性：失败不抛）。
+	// 渲染 footer 状态：还有活动就显示（主题红色字体）；没有活动清除（防御性：失败不抛）。
 	const render = (): void => {
 		if (!latestCtx) return;
 		try {
-			// 2026-12-28 用户追问后修正：会话「正在干活」（busy）时也要显示——后台任务/会话
+			// 2026-12-28 用户追问后修正：会话「正在干活」（busy）时也要显示——后台进程
 			// 不会因为我正在输出就消失，隐藏它们等于谎报「没有后台活动」。只在确实没有活动时清除。
 			if (!hasActivity()) {
 				latestCtx.ui.setStatus(STATUS_KEY, undefined);
@@ -593,29 +476,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				return;
 			}
 			void busy;
-			// 2026-12-28 用户立（第三条）：汇总行不再单独占 footer，而是**作为明细块的第一行**，
-			// 明细每行都用红色；footer 状态行本身清空。渲染顺序：汇总 → Task/Session/等待 明细。
-			// 2026-12-28 用户要求：所有行都以同一个 => 起头（emoji 自带左侧留白，只有统一前缀才能左顶格对齐）
-			const summary = bannerText();
-			const lines = [summary, ...taskDetailLines()].filter(
-				(line) => line.trim().length > 0,
-			);
+			// 汇总行作为明细块的第一行，整块（含汇总行）统一红色字体（2026-12-28 用户立）。
+			const lines = [bannerText(), ...taskDetailLines()].filter((line) => line.trim().length > 0);
 			let painted: string[] = lines;
 			try {
-				// 2026-12-04 用户立：用红色字体替代红方块 emoji；2026-12-28：整块（含汇总行）都用红色。
 				painted = lines.map((line) => latestCtx!.ui.theme.fg("warning", line));
-			// 正在运行的后台会话：橙色（2026-12-28 用户立）
-			for (const item of backgroundSessionItems) {
-				if (completedSessionNames.has(item.session)) continue;
-				const text = `* ${item.label} (${item.session})`;
-				try {
-					painted.push(latestCtx!.ui.theme.fg("warning", text));
-				} catch {
-					painted.push(text);
-				}
-			}
-			// 2026-12-28 用户立：已完成的后台会话**不在 footer 展示**（长期占空间）；
-			// 任务完成后靠「分支 push 到 GitHub 留存 → 本地 worktree 与分支清理」回溯排查。
 			} catch {
 				// 主题不可用（非交互模式等）→ 纯文本
 			}
@@ -843,24 +708,14 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		refresh(ctx);
 	});
 
-	// ---- 外部活动上报（项目扩展的后台任务等） ----
+	// ---- 外部活动上报：后台命令起止等 → 立刻重扫进程清单 ----
+	// 协议：pi.events 事件 `agent-wait-banner:activity`，载荷 { source, active }（background-tasks 发）。
+	// 2026-12-29：不再按来源单独计数（后台命令本身就是 tmux 里的进程，重扫即可），事件只当刷新信号。
 	pi.events.on(ACTIVITY_EVENT, (data: unknown) => {
 		try {
-			const d = data as { source?: unknown; active?: unknown; count?: unknown; labels?: unknown };
+			const d = data as { source?: unknown; active?: unknown };
 			if (typeof d?.source !== "string" || !d.source || typeof d.active !== "boolean") return;
-			if (d.active) {
-				const n = typeof d.count === "number" && Number.isFinite(d.count) ? Math.floor(d.count) : 1;
-				activeSources.set(d.source, Math.max(1, n));
-				const labels = Array.isArray(d.labels)
-					? d.labels.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-					: [];
-				if (labels.length > 0) sourceLabels.set(d.source, labels);
-				else sourceLabels.delete(d.source);
-			} else {
-				activeSources.delete(d.source);
-				sourceLabels.delete(d.source);
-			}
-			refresh();
+			void refreshProcesses();
 		} catch {
 			// 防御性放行
 		}
@@ -871,55 +726,54 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		pendingSends.clear();
 		pendingAsks.clear();
 		pendingLateWaits.clear();
-		activeSources.clear();
-		sourceLabels.clear();
+		notifiedUnresolved.clear();
 		try {
 			const id = String(ctx.sessionManager.getSessionId() ?? "");
-			myChainRoot = (process.env.PI_CHAIN_ROOT ?? "").trim() || id;
+			mySessionId = id;
+			const inherited = (
+				process.env.PI_PROCESS_ROOT ??
+				process.env.PI_TREE_ROOT ??
+				process.env.PI_CHAIN_ROOT ??
+				""
+			).trim();
+			// 与 agent-call.ts 同口径：跑在 tmux 里却没继承到 tree-root 的会话不自封为根（留空等归属解析）。
+			myTreeRoot = inherited || (process.env.TMUX ? "" : id);
 		} catch {
-			myChainRoot = "";
+			mySessionId = "";
+			myTreeRoot = "";
 		}
-		backgroundSessionItems = [];
+		processItems = [];
 		busy = false;
 		seedLateWaitsFromHistory(ctx);
 		refresh(ctx);
-		void refreshBackgroundSessions();
+		void refreshProcesses();
 	});
 
-	// 兜底轮询：等待期间没有任何事件、回信悄悄到达时也能及时清窗（30 秒一次，开销可忽略）。
+	// 30 秒兜底轮询（等待期间没有任何事件、回信悄悄到达时也能及时清窗）；顺带看门狗。
 	try {
-	// 2026-12-28 session-tree：root 消失后，节点必须自尽（不留无根残树）。
-	// 每 30 秒核对一次：自己不是 root 且树根已不在 intercom 在线列表里，连续两次确认后退出。
-	let orphanChecks = 0;
-	const checkTreeRootAlive = async (): Promise<void> => {
-		try {
-			const id = mySessionId;
-			if (!id) return;
-			let root = "";
+		// process-tree（2026-12-28 用户立，2026-12-29 更名）：tree-root 消失后，节点必须自尽（不留无根残树）。
+		// 每 30 秒核对一次：自己不是 root 且树根已不在 intercom 在线列表里，连续两次确认后退出。
+		let orphanChecks = 0;
+		const checkTreeRootAlive = async (): Promise<void> => {
 			try {
-				root = String(
-					(JSON.parse(readFileSync(join(homedir(), ".pi", "agent", "state", "trees", `${id}.json`), "utf8")) as {
-						root?: string;
-					}).root ?? "",
-				);
+				const id = mySessionId;
+				if (!id) return;
+				const root = readTreeNode(id)?.root ?? "";
+				if (!root || root === id) return; // 没有记录 / root 自己不做这个检查
+				const r = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 10_000 });
+				if (r.code !== 0) return;
+				const parsed = JSON.parse(String(r.stdout ?? "{}")) as { sessions?: Array<{ id?: string }> };
+				const alive = (parsed.sessions ?? []).some((item) => (item.id ?? "").startsWith(root.slice(0, 8)));
+				orphanChecks = alive ? 0 : orphanChecks + 1;
+				if (orphanChecks >= 2) process.exit(0);
 			} catch {
-				return; // 没有树记录：不处理
+				// 检查失败不退出
 			}
-			if (!root || root === id) return; // root 自己不做这个检查
-			const r = await pi.exec(findIntercomCli(), ["list", "--json"], { timeout: 10_000 });
-			if (r.code !== 0) return;
-			const parsed = JSON.parse(String(r.stdout ?? "{}")) as { sessions?: Array<{ id?: string }> };
-			const alive = (parsed.sessions ?? []).some((item) => (item.id ?? "").startsWith(root.slice(0, 8)));
-			orphanChecks = alive ? 0 : orphanChecks + 1;
-			if (orphanChecks >= 2) process.exit(0);
-		} catch {
-			// 检查失败不退出
-		}
-	};
+		};
 
 		const timer = setInterval(() => {
 			refresh();
-			void refreshBackgroundSessions();
+			void refreshProcesses();
 			void checkTreeRootAlive();
 		}, 30_000);
 		(timer as { unref?: () => void }).unref?.();

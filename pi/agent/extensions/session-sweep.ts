@@ -117,19 +117,21 @@ export default function (pi: ExtensionAPI) {
 		try {
 			if (!existsSync(SWEEPER)) return;
 
-			// session-tree 边界（2026-12-28 用户立）：只自动清理本会话所在 session-tree 的节点；
-			// 其它 tree 的节点与「未归属」会话一律不动。
+			// process-tree 边界（2026-12-28 用户立，2026-12-29 更名）：只自动清理本会话所在 process-tree 的节点；
+			// 其它树的节点与「未归属」会话一律不动。
 			let treeRoot = "__unknown__";
 			try {
 				const id = String(ctx.sessionManager.getSessionId() ?? "");
-				const treeFile = join(homedir(), ".pi", "agent", "state", "trees", `${id}.json`);
-				if (existsSync(treeFile)) {
+				for (const name of ["process-trees", "trees"]) {
+					const treeFile = join(homedir(), ".pi", "agent", "state", name, `${id}.json`);
+					if (!existsSync(treeFile)) continue;
 					treeRoot = String(JSON.parse(readFileSync(treeFile, "utf8")).root ?? "__unknown__");
+					break;
 				}
 			} catch {
 				// 解析不到 tree-root → __unknown__，下面脚本就会跳过全部候选，宁可不杀。
 			}
-			const treeArgs = ["--only-tree-root", treeRoot];
+			const treeArgs = ["--only-process-root", treeRoot];
 
 			// 全局节流：10 分钟内只巡视一次
 			const now = Math.floor(Date.now() / 1000);

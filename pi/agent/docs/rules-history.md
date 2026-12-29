@@ -176,3 +176,9 @@ fork 项目最常见的两类法律事故：
 - **用户立规**：发版顺序应为「tag → 构建与测试全绿 → Release」。cmux r40 打 tag 后 build-macos / unit-tests 还在排队、`gh release view` 查无此 Release，就被汇报成「已发版」——顺序错了。
 - 已改：`skills/release/SKILL.md` 第 6.5 步「CI 门禁」（构建与测试 workflow 全部 success 之后才建 Release；workflow 自动建 Release 的项目其创建条件必须同时覆盖构建与测试；未全绿时汇报只能说「tag 已推、CI 进行中」）；`docs/workflows/release.md` 加同名一节；`AGENTS.md`「提交、发版与 CHANGELOG」加一条。
   - 2026-12-28：用户立 subagent chain 隔离——前端 agent 各自的 subagent chain 不能有交集（跨链 call/wake 拒绝），footer 只显示本链的后台会话。背景：实测存在「Kit 把用户任务转给 background dev-agent（Atlas）执行」这种跨前端转派，用户看到的是「交给 A 的任务由 B 的前端汇报」，归属不一致。实现：`PI_CHAIN_ROOT` 继承 + `state/subagent-chains.json` + `agentCall/agentWake` 校验 + footer 过滤。
+
+## 2026-12-29：bg-task / bg-session 统一为 bg-process，session-tree → process-tree
+
+- **用户改口径**：footer 上不再分「后台任务（backgroundRun）」和「后台会话（pi 会话）」，两者都是本 process-tree 里的进程，统一叫 **bg-process**；汇总行只有一句 `Background process(s) running: N. Please wait!`，明细行统一 `* <标签> (<tmux 会话名>)`；等待回复另起一句（`Waiting for <名字> response...` / `Waiting for N reply...`，此前这部分被混进 Background task 计数，导致数字里不是真进程）。`session-tree` 的概念相应更名 **process-tree**（环境变量 `PI_PROCESS_ROOT`，旧名 `PI_TREE_ROOT` / `PI_CHAIN_ROOT` 兼容）。
+- **实现**：状态移到 `state/process-trees/`（pi 会话按 sessionId、后台命令按 tmux 会话名；`{ kind, root, cwd, tmux?, label? }`；旧目录 `state/trees/` 只读兜底）；`background-tasks.ts` 写任务节点、`agent-wait-banner.ts` 统一重扫 tmux 进程清单（`activity` 事件只当刷新信号，不再按来源计数）、`agent-call.ts` 去掉旧 subagent-chains 层只留 process-tree 校验、`session-sweep` 改读 process-tree（`--only-process-root`）。
+- **未变**：后台命令不随 root 退出被杀（窗口挂了工作不丢，重开 root 收养）；跨树隔离与「未归属不碰、不自动清」照旧。
