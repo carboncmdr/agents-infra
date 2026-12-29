@@ -1,6 +1,18 @@
 {
   "_说明": "roster-sync-check.py 的豁免清单：登记有意暂不同步到公开 README 名册的条目，必须写理由 + 日期。没有理由的豁免等于没查。格式：missing_in_readme（registry 有、README 无）/ extra_in_readme（README 有、registry 无）/ agents（整行 Agent）。",
-  "missing_in_readme": [],
-  "extra_in_readme": [],
+  "missing_in_readme": [
+    {
+      "entry": "cmux",
+      "agent": "dev-agent",
+      "reason": "2026-12-28：registry 用本地目录名 cmux（agentWake/agentCall 按目录名校验，目录按要求不改名），README 名册用新品牌名 light-cmux（用户 2026-12-28 要求主页表格显示 light-cmux）；同一项目，仅名称口径不同。"
+    }
+  ],
+  "extra_in_readme": [
+    {
+      "entry": "light-cmux",
+      "agent": "dev-agent",
+      "reason": "2026-12-28：registry 用本地目录名 cmux（agentWake/agentCall 按目录名校验，目录按要求不改名），README 名册用新品牌名 light-cmux（用户 2026-12-28 要求主页表格显示 light-cmux）；同一项目，仅名称口径不同。"
+    }
+  ],
   "agents": []
 }
