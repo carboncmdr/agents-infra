@@ -4,7 +4,7 @@
  *
  * 与内置 footer 的差异：
  *   - 去掉 ↑输入 / ↓输出 / R缓存读 / W缓存写 / 费用 等字段；
- *   - 去掉右侧模型名；
+ *   - 右侧保留模型服务商与模型名（含 thinking 级别），与内置 footer 一致；
  *   - auto-compact 指标改用英文「auto-compact: on / off」（内置只写一个 `(auto)`）；
  *   - 工作目录行（含 git 分支、会话名）与扩展状态行（如 task-label 的 `⏳ Working: …`）原样保留。
  *
@@ -16,7 +16,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, relative, isAbsolute, sep } from "node:path";
@@ -128,10 +128,38 @@ export default function (pi: ExtensionAPI) {
 					const autoOn = isAutoCompactEnabled(ctx.cwd);
 					parts.push(autoOn ? theme.fg("success", "auto-compact: on") : theme.fg("dim", "auto-compact: off"));
 
-					const stats = parts.join(" ");
+					const statsLeft = parts.join(" ");
+
+					// 右侧：模型服务商 + 模型名 + thinking 级别（与内置 footer 同规则）
+					const modelName = ctx.model?.id ?? "no-model";
+					let right = modelName;
+					if (ctx.model?.reasoning) {
+						const level = ctx.thinkingLevel || "off";
+						right = `${modelName} \u2022 ${level === "off" ? "thinking off" : level}`;
+					}
+					const leftWidth = visibleWidth(statsLeft);
+					if (ctx.model && footerData.getAvailableProviderCount() > 1) {
+						const withProvider = `(${ctx.model.provider}) ${right}`;
+						if (leftWidth + 2 + visibleWidth(withProvider) <= width) right = withProvider;
+					}
+
+					let statsLine: string;
+					const rightWidth = visibleWidth(right);
+					if (leftWidth + 2 + rightWidth <= width) {
+						statsLine = statsLeft + " ".repeat(width - leftWidth - rightWidth) + right;
+					} else {
+						const availableForRight = width - leftWidth - 2;
+						if (availableForRight > 0) {
+							const truncatedRight = truncateToWidth(right, availableForRight, "");
+							statsLine =
+								statsLeft + " ".repeat(Math.max(0, width - leftWidth - visibleWidth(truncatedRight))) + truncatedRight;
+						} else {
+							statsLine = truncateToWidth(statsLeft, width, "...");
+						}
+					}
 
 					const lines = [truncateToWidth(theme.fg("dim", pwd), width, theme.fg("dim", "..."))];
-					lines.push(truncateToWidth(theme.fg("dim", stats), width, theme.fg("dim", "...")));
+					lines.push(truncateToWidth(theme.fg("dim", statsLine), width, theme.fg("dim", "...")));
 
 					// 第 3 行：扩展状态（task-label 等通过 ctx.ui.setStatus() 写入的内容）
 					const statuses = footerData.getExtensionStatuses();
