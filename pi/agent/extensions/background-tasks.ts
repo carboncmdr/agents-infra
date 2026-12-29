@@ -217,10 +217,11 @@ export default function backgroundTasks(pi: ExtensionAPI) {
 	const pending: PendingNote[] = []; // 待投递通知（忙时积压）
 
 	// ---- 与全局 agent-wait-banner 扩展联动 ----
-	// 后台任务运行期间，会话界面（footer 状态行）显示
-	// `Background task(s) running: N. Please wait!`（红色字体；状态栏文案统一英文；
-	// N 为运行中的任务数），避免用户误以为会话已空闲而关掉窗口。
-	// 协议：pi.events 事件 `agent-wait-banner:activity`，载荷 { source, active, count }。
+	// 后台命令运行期间，会话界面（footer）显示
+	// `Background process(es) running: N. Please wait!`（红色字体；状态栏文案统一英文；
+	// N 为本 process-tree 在跑的进程数，后台命令与后台 pi 会话统一计数），避免用户误以为会话已空闲而关掉窗口。
+	// 协议：pi.events 事件 `agent-wait-banner:activity`，载荷 { source, active, count }；
+	// 2026-12-29 起 footer 收到事件只做「重扫 tmux 进程清单」，不再按来源单独计数。
 	const ACTIVITY_EVENT = "agent-wait-banner:activity";
 	const ACTIVITY_SOURCE = "background-tasks";
 	let runningCount = 0;
