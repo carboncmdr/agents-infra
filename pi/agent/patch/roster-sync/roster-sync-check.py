@@ -167,9 +167,13 @@ def check_agent_badges(agents: dict[str, str]) -> list[dict]:
 
 
 def compare(registry: dict, readme: dict, label: str, allowlist: dict) -> dict:
-    allow_missing = {e.get("repo", "").lower(): e for e in allowlist.get("missing_in_readme", [])}
-    allow_extra = {e.get("repo", "").lower(): e for e in allowlist.get("extra_in_readme", [])}
-    allow_agents = {e.get("project", "").lower(): e for e in allowlist.get("agents", [])}
+    def key_of(entry: dict, field: str) -> str:
+        # 子项目条目用 repo（兼容旧写法 entry）；Agent 条目用 project
+        return (entry.get(field) or entry.get("entry") or "").lower()
+
+    allow_missing = {key_of(e, "repo"): e for e in allowlist.get("missing_in_readme", [])}
+    allow_extra = {key_of(e, "repo"): e for e in allowlist.get("extra_in_readme", [])}
+    allow_agents = {key_of(e, "project"): e for e in allowlist.get("agents", [])}
 
     reg_agents = {k: v for k, v in registry["agents"].items()}
     reg_subs = lower_map(registry["subprojects"])
