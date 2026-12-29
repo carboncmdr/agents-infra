@@ -3,9 +3,10 @@
  *
  * 背景（2026-10-09 用户立规，全局 ~/.pi/agent/AGENTS.md「会话间协作」节）：等待其它
  * 智能体回复时，会话容易被误认为「任务已全部完成」——用户实测差点关掉会话。规则：
- * 还有后台活动时，界面上要能提醒用户别关会话（文案：「Background tasks running: N.
- * Please wait!」——首字母大写、带运行中任务数；2026-12-04 起状态栏文案统一英文；
- * 2026-12-27 用户要求首字母大写并写明有几个任务在运行）。
+ * 还有后台活动时，界面上要能提醒用户别关会话（文案：「Background processes running: N.
+ * Please wait!」——首字母大写、带运行中进程数；2026-12-04 起状态栏文案统一英文；
+ * 2026-12-27 用户要求首字母大写并写明有几个进程在运行；2026-12-29 起 bg-task 与
+ * bg-session 统一叫 bg-process）。
  *
  * ## 2026-12-29 修订（bg-task 与 bg-session 统一为 bg-process，session-tree → process-tree）
  *
@@ -178,7 +179,7 @@ const ACTIVITY_EVENT = "agent-wait-banner:activity";
 /**
  * 提醒文案（状态栏统一英文，2026-12-04 用户立）。
  * 2026-12-04 用户再立：不再用红方块 emoji 填充（太占半行空间），改为红色字体。
- * 2026-12-27 用户立：首字母大写、写明运行中的任务数、简洁（`Background task(s) running: N. Please wait!`）。
+ * 2026-12-27 用户立：首字母大写、写明运行中的进程数、简洁（`Background process(es) running: N. Please wait!`）。
  */
 /**
  * send 类委派窗口的最长保留时间：超过仍未收到回信就自动撤销。
