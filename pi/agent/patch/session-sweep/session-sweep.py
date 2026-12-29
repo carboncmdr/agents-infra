@@ -146,7 +146,7 @@ def collect() -> list[dict]:
         if not name.startswith("pi-"):
             continue  # 只管 pi 后台会话，用户自己的 tmux 工作区不碰
         if name.startswith(("pi-bg-", "pi-mm-")):
-            # 后台任务会话（backgroundRun 的 pi-bg-*、macminiRun 的 pi-mm-*）不是 pi 会话：
+            # 后台命令进程（backgroundRun 的 pi-bg-*、macminiRun 的 pi-mm-*）不是 pi 会话：
             # 跑多久都是正经工作，绝不能当僵尸清掉（2026-11-16 立规：后台进程跑 tmux，
             # 目的就是长时间存活、窗口挂了也不丢——清掉等于把工作删了）。
             continue
@@ -201,7 +201,7 @@ def main() -> int:
     ap.add_argument("--kill", action="store_true", help="真关闭候选会话（默认只列出）")
     ap.add_argument("--kill-unknown", action="store_true", help="连「匹配不到记录文件」的也清（默认不动）")
     ap.add_argument("--exclude", default="", help="逗号分隔的白名单，排除这些会话")
-    ap.add_argument("--only-tree-root", default="", help="只允许清理该 session-tree 的节点（不给则不限；未归属节点永不自动清）")
+    ap.add_argument("--only-process-root", default="", help="只允许清理该 process-tree 的节点（不给则不限；未归属节点永不自动清）")
     ap.add_argument("--json", action="store_true", help="输出 JSON")
     ap.add_argument("--force", action="store_true",
                     help="绕开批量 / 低阈值安全阀（2026-10-04 事故后加，非不得已不要用）")
@@ -209,18 +209,20 @@ def main() -> int:
 
     exclude = {s.strip() for s in args.exclude.split(",") if s.strip()}
     rows = collect()
-    # session-tree 边界（2026-12-28 用户立）：cleanup 只许清本 tree 自己拉起的节点；
-    # 其它 tree 的节点绝不碰，解析不出 tree-root 的「未归属」会话也绝不自动清。
-    trees_dir = os.path.expanduser("~/.pi/agent/state/trees")
+    # process-tree 边界（2026-12-28 用户立，2026-12-29 更名）：cleanup 只许清本树自己拉起的节点；
+    # 其它树的节点绝不碰，解析不出 tree-root 的「未归属」会话也绝不自动清。
+    trees_dir = os.path.expanduser("~/.pi/agent/state/process-trees")
+    if not os.path.isdir(trees_dir):  # 改名前留下的旧目录：只读兜底
+        trees_dir = os.path.expanduser("~/.pi/agent/state/trees")
     for r in rows:
-        r["tree_root"] = None
+        r["process_root"] = None
         fname = r.get("file") or ""
         if "_" in fname:
             sid = fname.rsplit("_", 1)[1].removesuffix(".jsonl")
             try:
                 import json as _json
                 with open(os.path.join(trees_dir, f"{sid}.json")) as fh:
-                    r["tree_root"] = _json.load(fh).get("root")
+                    r["process_root"] = _json.load(fh).get("root")
             except Exception:
                 pass
     if not rows:
@@ -229,8 +231,8 @@ def main() -> int:
 
     candidates, skipped = [], []
     for r in rows:
-        if args.only_tree_root and (not r.get("tree_root") or r["tree_root"] != args.only_tree_root):
-            skipped.append((r, "不属本 session-tree（或未归属），不自动清理"))
+        if args.only_process_root and (not r.get("process_root") or r["process_root"] != args.only_process_root):
+            skipped.append((r, "不属本 process-tree（或未归属），不自动清理"))
         elif r["session"] in exclude:
             skipped.append((r, "在排除名单里"))
         elif r["attached"] > 0:
