@@ -566,7 +566,17 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				const branch = await currentBranch(path);
 				const folder = path.split("/").filter(Boolean).pop() ?? "";
 				const base = branch ? `${folder || name} [${branch}]` : folder || name;
-				const label = root ? base : `NO ROOT · ${base}`;
+				let taskNote = "";
+				try {
+					const alias = name.replace(/^pi-/, "");
+					const tf = join(TREE_DIR, `task-${alias.replace(/[^A-Za-z0-9._-]/g, "-")}.json`);
+					const tn = JSON.parse(readFileSync(tf, "utf8")) as { task?: string };
+					const t = (tn.task ?? "").trim();
+					if (t && Date.now() - Number((tn as { updatedAt?: number }).updatedAt ?? 0) < 6 * 3600 * 1000) taskNote = ` — ${t}`;
+				} catch {
+					// 无任务摘要就不显示
+				}
+				const label = (root ? base : `NO ROOT · ${base}`) + taskNote;
 				items.push({ tmux: name, kind: "session", label, root });
 			}
 
