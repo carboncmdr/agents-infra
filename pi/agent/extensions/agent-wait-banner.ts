@@ -280,7 +280,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 * 本 process-tree 里在跑的 bg-process（统一口径，2026-12-29 / 12-30）：
 	 * tmux 扫出来的后台 pi 会话 + 后台命令（`scannedItems`），再加上本会话落盘的 wait 节点。
 	 * 每项由 tmux 会话名或 wait 节点 id 标识，label 是给人看的明细内容：
-	 *   - 后台 pi 会话：`目录 [分支] (pi-<名字>)`，解析不出归属的标 `未归属 · …`；
+	 *   - 后台 pi 会话：`目录 [分支] (pi-<名字>)`，解析不出归属的标 `NO ROOT · …`；
 	 *   - 后台命令：`<任务标签> (pi-bg-<…>)`（标签来自 process-tree 节点）；
 	 *   - 等待回复：`Waiting for <名字> response (wait-<…>)`（2026-12-30 用户立：等待也是进程）。
 	 * 已完成的 pi 会话（intercom status=idle）不列入（2026-12-28 用户立：不在 footer 展示）。
@@ -465,7 +465,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 * 口径：tmux 会话 `pi-*` —— `pi-bg-*` / `pi-mm-*` 是后台命令，其余是后台 pi 会话；
 	 * 排除自身所在会话，pi 会话还排除有人附着的（用户正在看就不算「后台」）。
 	 * 归属：process-tree 节点的 `root`（该树的 tree-root）。本树的显示，别树的隐藏（跨树隔离），
-	 * 解析不出归属的标「未归属」照常显示（不许当成可清节点）。不读任何会话内容。
+	 * 解析不出归属的标 `NO ROOT`（红色字体）照常显示（不许当成可清节点）。不读任何会话内容。
 	 */
 	const refreshProcesses = async (): Promise<void> => {
 		try {
@@ -566,7 +566,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				const branch = await currentBranch(path);
 				const folder = path.split("/").filter(Boolean).pop() ?? "";
 				const base = branch ? `${folder || name} [${branch}]` : folder || name;
-				const label = root ? base : `未归属 · ${base}`;
+				const label = root ? base : `NO ROOT · ${base}`;
 				items.push({ tmux: name, kind: "session", label, root });
 			}
 
@@ -575,7 +575,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				for (const name of newlyUnresolved) notifiedUnresolved.add(name);
 				try {
 					latestCtx?.ui?.notify(
-						`[process-tree] ${newlyUnresolved.length} 个后台会话解析不出归属：${newlyUnresolved.join("、")}（按「未归属」显示，不会被自动清理）`,
+						`[process-tree] ${newlyUnresolved.length} 个后台会话解析不出归属：${newlyUnresolved.join("、")}（标 NO ROOT 显示，不会被自动清理）`,
 						"warn",
 					);
 				} catch {
@@ -624,10 +624,13 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			}
 			void busy;
 			// 汇总行作为明细块的第一行，整块（含汇总行）统一红色字体（2026-12-28 用户立）。
+			// 2026-12-30 用户立：解析不出 tree-root 的明细行标 `NO ROOT` 并用 error（红色）字体，其余行维持 warning。
 			const lines = [bannerText(), ...taskDetailLines()].filter((line) => line.trim().length > 0);
 			let painted: string[] = lines;
 			try {
-				painted = lines.map((line) => latestCtx!.ui.theme.fg("warning", line));
+				painted = lines.map((line) =>
+					latestCtx!.ui.theme.fg(line.startsWith("* NO ROOT · ") ? "error" : "warning", line),
+				);
 			} catch {
 				// 主题不可用（非交互模式等）→ 纯文本
 			}
