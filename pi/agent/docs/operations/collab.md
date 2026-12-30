@@ -31,6 +31,7 @@
 - **footer（2026-12-29 口径，2026-12-30 改）**：每个前端会话只显示**自己这棵树里的进程**（后台命令 + 未完成的 pi 会话 + 属于本会话的 wait 节点），汇总行只有一句 `Background process(s) running: N. Please wait!`（等待回复不再另起一句，计入同一个 N），明细行统一 `* <标签> (<tmux 会话名 / wait 节点 id>)`——等待的行是 `* Waiting for <名字> response (wait-…)`；已完成的 pi 会话不展示（完成后分支 push 到 GitHub 留存、本地 worktree 与分支清理，需要时回溯）。
 - **树的生命周期（2026-12-28 用户立）**：**root 没了，整棵树都必须关闭**——用户关闭 root 会话（前端渲染的那个）后，树里所有后台 pi 会话一并关闭，绝不允许留下没有 root 的残树挂在后端。实现两层：① root 会话退出时（session_shutdown 等）主动关闭本树全部 pi 会话节点；② 看门狗定期核对每个节点的 `root` 是否还活着（intercom 在线列表），root 不在就退出该节点。**后台命令不跟着死**（2026-11-16 立规：窗口挂了工作也不丢，重开 root 时由 `background-tasks` 收养）。
 - **未定细节**（实现时确认）：headless 会话的命名 / 标识；跨机拉起时 root 如何随环境变量过 SSH；节点被手动清理后其子树是否自动重挂到 root。
+- **不带 root 的后台进程禁止使用（2026-12-30 用户立，工具强制）**：没有 tree-root（`PI_PROCESS_ROOT` 继承而来）的会话，禁止启动任何后台进程——`backgroundRun`、`macminiRun` 的 `background:true`、`agentWake`、`agentCall`、`bash` 里自起 tmux 会话全部拦下。判据与 `agent-call.ts` 的 `session_start` 一致：环境变量继承到根就用它；在 tmux 里（`TMUX` 已设置）却没有继承到根 = 无根（不自立为根）；不在 tmux 里（前端直接跑的会话）= 自己就是根。**没有 AI 端逃生门**：根缺失说明进程树链路断了（典型起因：派单方本身是裸起的无根旧会话，见 2026-12-30 实测——cmux-projLeader 无根，它派出的 3 个 projWorker 全成「未归属」），只能回到带根的前端会话重新发起。**工具强制**：`~/.pi/agent/extensions/bg-root-guard.ts`（`session_start` 告警 + `tool_call` 拦截 + 每轮系统提示）。
 
 ### 会话收尾检查：负责的子项目仓库必须干净（2026-10-09 用户立）
 
