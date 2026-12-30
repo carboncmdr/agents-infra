@@ -182,3 +182,8 @@ fork 项目最常见的两类法律事故：
 - **用户改口径**：footer 上不再分「后台任务（backgroundRun）」和「后台会话（pi 会话）」，两者都是本 process-tree 里的进程，统一叫 **bg-process**；汇总行只有一句 `Background process(s) running: N. Please wait!`，明细行统一 `* <标签> (<tmux 会话名>)`；等待回复另起一句（`Waiting for <名字> response...` / `Waiting for N reply...`，此前这部分被混进 Background task 计数，导致数字里不是真进程）。`session-tree` 的概念相应更名 **process-tree**（环境变量 `PI_PROCESS_ROOT`，旧名 `PI_TREE_ROOT` / `PI_CHAIN_ROOT` 兼容）。
 - **实现**：状态移到 `state/process-trees/`（pi 会话按 sessionId、后台命令按 tmux 会话名；`{ kind, root, cwd, tmux?, label? }`；旧目录 `state/trees/` 只读兜底）；`background-tasks.ts` 写任务节点、`agent-wait-banner.ts` 统一重扫 tmux 进程清单（`activity` 事件只当刷新信号，不再按来源计数）、`agent-call.ts` 去掉旧 subagent-chains 层只留 process-tree 校验、`session-sweep` 改读 process-tree（`--only-process-root`）。
 - **未变**：后台命令不随 root 退出被杀（窗口挂了工作不丢，重开 root 收养）；跨树隔离与「未归属不碰、不自动清」照旧。
+
+## 2026-12-30：等待回复也统一进 process-tree，看做一个 process
+
+- **用户改口径**：footer 的 `Waiting for 1 reply...` 这类等待提示不该是另一种计数，而应统一进 process-tree 结构、看做一个 process。
+- **实现**：`agent-wait-banner.ts` 在登记等待（send 未回信 / ask 阻塞中 / ask 超时后继续等）时写 process-tree 节点 `wait-<调用 id>.json`（`kind: "wait"`，`{ root, session, peer, label }`），回信 / 超时 / 失败 / 用户输入清窗 / 会话退出时删节点；footer 汇总行只剩一句 `Background process(es) running: N. Please wait!`（等待计入同一个 N），明细行 `* Waiting for <名字> response (wait-…)`；展示只看本树内属于本会话的 wait 节点。`agent-call.ts` 的节点解析认 `kind: "wait"`、关树时一并删 wait 节点；`AGENTS.md` 与 `docs/operations/collab.md` 同步口径。

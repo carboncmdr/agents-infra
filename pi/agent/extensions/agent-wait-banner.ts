@@ -8,6 +8,20 @@
  * 2026-12-27 用户要求首字母大写并写明有几个进程在运行；2026-12-29 起 bg-task 与
  * bg-session 统一叫 bg-process）。
  *
+ * ## 2026-12-30 修订（等待回复也是 process-tree 的一个进程节点）
+ *
+ * 用户要求：「Waiting for 1 reply...」这类等待不该是状态栏里的另一种计数，而应该统一进
+ * process-tree 结构、看做一个 process。本版：
+ *   - 每次登记等待（send 未回信 / ask 阻塞中 / ask 超时后继续等）都在 `state/process-trees/`
+ *     写一个 `wait-<调用 id>.json` 节点：`{ kind: "wait", root, session, peer, label, updatedAt }`；
+ *     回信到达 / 超时撤销 / 工具失败 / 用户输入清窗 / 会话退出，都删掉对应节点；
+ *   - 汇总行不再有「Waiting for N reply...」第二句：等待与后台命令、后台会话一起计入同一句
+ *     `Background process(es) running: N. Please wait!`；
+ *   - 明细行统一 `* <标签> (<节点 id>)`，等待的行是 `* Waiting for <名字> response (wait-…)`
+ *     （2026-12-16 的「点名在等谁」要求由明细行保留）；
+ *   - 展示口径：本树内、且属于本会话的 wait 节点（别的会话的等待由它自己的 footer 显示，
+ *     不重复计入本会话的进程数）；节点落盘让 `/reload` 后状态有据可查。
+ *
  * ## 2026-12-29 修订（bg-task 与 bg-session 统一为 bg-process，session-tree → process-tree）
  *
  * 用户要求：不再分「后台任务（backgroundRun 的命令）」和「后台会话（pi 会话）」——两者都是
@@ -86,40 +100,49 @@
  *      超时自动撤销（防「标记写漏或无法判断」时长期误报）。
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 /**
  * process-tree 节点（2026-12-29 用户改：原 session-tree / subagent chain 统一为 process-tree，
- * 后台任务与后台会话统一叫 bg-process）。节点由 agent-call.ts（pi 会话）与 background-tasks.ts
- * （后台命令）写入 `state/process-trees/<节点 id>.json`：
+ * 后台任务与后台会话统一叫 bg-process）。节点由 agent-call.ts（pi 会话）、background-tasks.ts
+ * （后台命令）与本扩展（等待回复）写入 `state/process-trees/<节点 id>.json`：
  *   - pi 会话：`<sessionId>.json` = { kind: "session", root, cwd, tmux? }
  *   - 后台命令：`<tmux 会话名>.json` = { kind: "task", root, cwd, label? }
+ *   - 等待回复：`wait-<调用 id>.json` = { kind: "wait", root, session, peer, label }
  * 旧目录 `state/trees/`（改名前留下的记录）只读兜底。
  */
 const TREE_DIR = join(homedir(), ".pi", "agent", "state", "process-trees");
 const LEGACY_TREE_DIR = join(homedir(), ".pi", "agent", "state", "trees");
+/** 等待回复节点的文件名前缀（`wait-<调用 id>.json`）。 */
+const WAIT_NODE_PREFIX = "wait-";
 
-type ProcessKind = "session" | "task";
+type ProcessKind = "session" | "task" | "wait";
 interface ProcessNode {
 	kind: ProcessKind;
 	root: string;
 	cwd?: string;
 	tmux?: string;
 	label?: string;
+	/** wait 节点：发起等待的会话 sessionId（展示只看本会话自己的等待）。 */
+	session?: string;
+	/** wait 节点：等待对象的显示名。 */
+	peer?: string;
 }
 
 function parseProcessNode(raw: unknown): ProcessNode | undefined {
 	const node = raw as Partial<ProcessNode> | null;
 	if (!node || typeof node.root !== "string" || !node.root) return undefined;
 	return {
-		kind: node.kind === "task" ? "task" : "session",
+		kind: node.kind === "task" ? "task" : node.kind === "wait" ? "wait" : "session",
 		root: node.root,
 		cwd: typeof node.cwd === "string" ? node.cwd : undefined,
 		tmux: typeof node.tmux === "string" ? node.tmux : undefined,
 		label: typeof node.label === "string" ? node.label : undefined,
+		session: typeof node.session === "string" ? node.session : undefined,
+		peer: typeof node.peer === "string" ? node.peer : undefined,
 	};
 }
 
@@ -233,10 +256,13 @@ function isNoReplyMessage(input: Record<string, unknown>): boolean {
 
 export default function agentWaitBanner(pi: ExtensionAPI) {
 	// ---- 活动状态 ----
-	/** 未收到回信的 send 类委派（toolCallId → 发出时刻；Map 迭代序 = 发出序）。 */
-	const pendingSends = new Map<string, number>();
-	/** ask 类调用阻塞中（toolCallId）。 */
-	const pendingAsks = new Set<string>();
+	/**
+	 * 未收到回信的 send 类委派（toolCallId → { since, peer }）。等待一律登记成
+	 * process-tree 的 wait 节点，footer 不再单独计数（2026-12-30 用户立）。
+	 */
+	const pendingSends = new Map<string, { since: number; peer: string }>();
+	/** ask 类调用阻塞中（toolCallId → { peer }）。 */
+	const pendingAsks = new Map<string, { peer: string }>();
 	/**
 	 * ask 超时后仍在等回信的窗口（toolCallId → { peer, since }）。
 	 * 与 pendingSends 的区别：这是「调用已经返回、但对方还没回」的状态（2026-12-16）。
@@ -251,13 +277,17 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	/** 最近一次事件里的 ctx（供事件总线回调与兜底轮询使用）。 */
 	let latestCtx: ExtensionContext | undefined;
 	/**
-	 * 本 process-tree 里仍在运行的 bg-process（后台 pi 会话 + 后台命令，2026-12-29 统一口径）。
-	 * 每项由 tmux 会话名标识（pi-* 会话名是进程的钥匙），label 是给人看的明细内容：
+	 * 本 process-tree 里在跑的 bg-process（统一口径，2026-12-29 / 12-30）：
+	 * tmux 扫出来的后台 pi 会话 + 后台命令（`scannedItems`），再加上本会话落盘的 wait 节点。
+	 * 每项由 tmux 会话名或 wait 节点 id 标识，label 是给人看的明细内容：
 	 *   - 后台 pi 会话：`目录 [分支] (pi-<名字>)`，解析不出归属的标 `未归属 · …`；
-	 *   - 后台命令：`<任务标签> (pi-bg-<…>)`（标签来自 process-tree 节点）。
+	 *   - 后台命令：`<任务标签> (pi-bg-<…>)`（标签来自 process-tree 节点）；
+	 *   - 等待回复：`Waiting for <名字> response (wait-<…>)`（2026-12-30 用户立：等待也是进程）。
 	 * 已完成的 pi 会话（intercom status=idle）不列入（2026-12-28 用户立：不在 footer 展示）。
 	 */
 	let processItems: Array<{ tmux: string; kind: ProcessKind; label: string; root: string }> = [];
+	/** tmux 扫出来的真实进程项（processItems 的子集，不含 wait 节点）。 */
+	let scannedItems: Array<{ tmux: string; kind: ProcessKind; label: string; root: string }> = [];
 	/** 已经就「归属解析不出来」提示过的会话名（每个只提示一次，免得每 30 秒刷屏）。 */
 	const notifiedUnresolved = new Set<string>();
 
@@ -268,24 +298,18 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		processItems.length > 0;
 
 	/**
-	 * 汇总行文案（状态栏统一英文；首字母大写、写明数量）：
-	 *   - 有未回信的委派 / 阻塞中的 ask / 超时后仍在等回信 → `Waiting for <名字> response...`；
-	 *   - 本树有在跑的进程 → `Background process running: 1. Please wait!` /
-	 *     `Background processes running: N. Please wait!`（2026-12-29 用户改：统一叫 process）。
+	 * 汇总行文案（状态栏统一英文；首字母大写、写明数量）。
+	 * 2026-12-30 用户立：等待回复不再是单独一句（`Waiting for N reply...`），而是 process-tree 里的
+	 * 一个 process 节点，和后台命令 / 后台会话一起进同一句进程计数。
+	 * 写法：调用一登记等待，就在 `state/process-trees/wait-<调用 id>.json` 写一个
+	 * `{ kind: "wait", root, session, peer, label, updatedAt }` 节点；窗口结束（回信 / 超时 / 失败 /
+	 * 用户输入 / 退出）就删掉节点。展示直接从节点盘读（本会话的 wait 节点），不再单靠内存计数。
 	 */
 	const bannerText = (): string => {
-		const parts: string[] = [];
-		const peers = [...new Set([...pendingLateWaits.values()].map((entry) => entry.peer))];
-		const waits = pendingSends.size + pendingAsks.size + pendingLateWaits.size;
-		if (peers.length > 0) {
-			parts.push(`Waiting for ${peers.join(", ")} response...`);
-		} else if (waits > 0) {
-			parts.push(`Waiting for ${waits} ${waits === 1 ? "reply" : "replies"}...`);
-		}
 		const n = processItems.length;
-		if (n === 1) parts.push("Background process running: 1. Please wait!");
-		else if (n > 1) parts.push(`Background processes running: ${n}. Please wait!`);
-		return parts.join(" ");
+		if (n === 1) return "Background process running: 1. Please wait!";
+		if (n > 1) return `Background processes running: ${n}. Please wait!`;
+		return "";
 	};
 
 	/** 该目录当前所在分支（读不到 / 非 git 目录返回空串）。 */
@@ -309,6 +333,131 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 		} catch {
 			return "";
 		}
+	};
+
+	/** 等待节点的文件名（`wait-<调用 id>`）：调用 id 里的不安全字符换成 `-`。 */
+	const waitNodeId = (key: string): string =>
+		WAIT_NODE_PREFIX + key.replace(/[^A-Za-z0-9._-]/g, "-");
+
+	/**
+	 * 把内存里的等待窗口同步成 process-tree 的 wait 节点（2026-12-30 用户立）：
+	 *   - pendingSends / pendingAsks / pendingLateWaits 里有的，写 `wait-<id>.json`；
+	 *   - 本会话已不再等待、盘上却还残留的 wait 节点，删掉。
+	 * 别的会话的 wait 节点不碰（文件名前缀相同但 session 不同）。
+	 */
+	const syncWaitNodes = (): void => {
+		if (!mySessionId) return;
+		const desired = new Map<string, string>(); // 节点 id → 等待对象
+		for (const [key, wait] of pendingSends) desired.set(waitNodeId(key), wait.peer);
+		for (const [key, wait] of pendingAsks) desired.set(waitNodeId(key), wait.peer);
+		for (const [key, wait] of pendingLateWaits) desired.set(waitNodeId(key), wait.peer);
+		try {
+			mkdirSync(TREE_DIR, { recursive: true });
+			for (const [id, peer] of desired) {
+				try {
+					writeFileSync(
+						join(TREE_DIR, `${id}.json`),
+						JSON.stringify(
+							{
+								kind: "wait",
+								root: myTreeRoot,
+								session: mySessionId,
+								peer,
+								label: `Waiting for ${peer} response`,
+								updatedAt: Date.now(),
+							},
+							null,
+							2,
+						),
+					);
+				} catch {
+					// 写不进去只影响节点展示
+				}
+			}
+			let names: string[] = [];
+			try {
+				names = readdirSync(TREE_DIR);
+			} catch {
+				names = [];
+			}
+			for (const name of names) {
+				if (!name.startsWith(WAIT_NODE_PREFIX) || !name.endsWith(".json")) continue;
+				const id = name.slice(0, -5);
+				if (desired.has(id)) continue;
+				try {
+					const raw = JSON.parse(readFileSync(join(TREE_DIR, name), "utf8")) as { session?: unknown };
+					if (raw?.session !== mySessionId) continue; // 别的会话的等待不碰
+				} catch {
+					// 坏文件也删（本会话前缀的残留）；归属读不出时按残留处理
+				}
+				try {
+					rmSync(join(TREE_DIR, name), { force: true });
+				} catch {
+					// 删不掉只多留一条过期节点
+				}
+			}
+		} catch {
+			// 防御性放行
+		}
+	};
+
+	/** 删掉本会话写过的全部 wait 节点（会话退出时调用）。 */
+	const clearMyWaitNodes = (): void => {
+		if (!mySessionId) return;
+		try {
+			for (const name of readdirSync(TREE_DIR)) {
+				if (!name.startsWith(WAIT_NODE_PREFIX) || !name.endsWith(".json")) continue;
+				try {
+					const raw = JSON.parse(readFileSync(join(TREE_DIR, name), "utf8")) as { session?: unknown };
+					if (raw?.session !== mySessionId) continue;
+					rmSync(join(TREE_DIR, name), { force: true });
+				} catch {
+					// 单个节点失败不影响其余
+				}
+			}
+		} catch {
+			// 目录不存在 / 不可读：无需清理
+		}
+	};
+
+	/** 从盘上读本会话的 wait 节点（process-tree 里 kind=wait 的就是等待进程）。 */
+	const readMyWaitItems = (): Array<{ tmux: string; kind: ProcessKind; label: string; root: string }> => {
+		const items: Array<{ tmux: string; kind: ProcessKind; label: string; root: string }> = [];
+		if (!mySessionId) return items;
+		let names: string[] = [];
+		try {
+			names = readdirSync(TREE_DIR);
+		} catch {
+			return items;
+		}
+		for (const name of names) {
+			if (!name.startsWith(WAIT_NODE_PREFIX) || !name.endsWith(".json")) continue;
+			let node: ProcessNode | undefined;
+			try {
+				node = parseProcessNode(JSON.parse(readFileSync(join(TREE_DIR, name), "utf8")));
+			} catch {
+				continue;
+			}
+			if (!node || node.kind !== "wait" || node.session !== mySessionId) continue;
+			const label = (node.label ?? "").trim() || `Waiting for ${node.peer ?? "peer"} response`;
+			items.push({ tmux: name.slice(0, -5), kind: "wait", label, root: node.root });
+		}
+		return items;
+	};
+
+	/** 重建展示用的进程清单：tmux 扫的项 + 本会话的 wait 节点（统一排序）。 */
+	const rebuildProcessItems = (): void => {
+		const items = [...scannedItems, ...readMyWaitItems()];
+		items.sort((a, b) => a.label.localeCompare(b.label) || a.tmux.localeCompare(b.tmux));
+		const changed =
+			items.length !== processItems.length ||
+			items.some(
+				(item, index) =>
+					item.tmux !== processItems[index]?.tmux ||
+					item.label !== processItems[index]?.label ||
+					item.kind !== processItems[index]?.kind,
+			);
+		if (changed) processItems = items;
 	};
 
 	/**
@@ -338,6 +487,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			const byTmux = new Map<string, ProcessNode>();
 			for (const { id, node } of nodes) {
 				if (node.kind === "task") byTmux.set(id, node); // 后台命令节点：文件名就是 tmux 会话名
+				if (node.kind === "wait") continue; // wait 节点不对应 tmux 会话，单独从盘读
 				if (node.tmux) byTmux.set(node.tmux, node);
 			}
 			const topRootOf = (id: string): string => {
@@ -433,14 +583,16 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				}
 			}
 
-			items.sort((a, b) => a.label.localeCompare(b.label));
+			items.sort((a, b) => a.label.localeCompare(b.label) || a.tmux.localeCompare(b.tmux));
 			const changed =
-				items.length !== processItems.length ||
+				items.length !== scannedItems.length ||
 				items.some(
-					(item, index) => item.tmux !== processItems[index]?.tmux || item.label !== processItems[index]?.label,
+					(item, index) =>
+						item.tmux !== scannedItems[index]?.tmux || item.label !== scannedItems[index]?.label,
 				);
 			if (changed) {
-				processItems = items;
+				scannedItems = items;
+				rebuildProcessItems();
 				refresh();
 			}
 		} catch {
@@ -449,17 +601,11 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	};
 
 	/**
-	 * 明细行（2026-12-28 用户立：每行一个，统一「* 」前缀左顶格对齐；2026-12-29 统一为 bg-process）：
+	 * 明细行（2026-12-28 用户立：每行一个，统一「* 」前缀左顶格对齐；2026-12-30 等待也同一格式）：
 	 * - 后台 pi 会话：`* 目录 [分支] (pi-<名字>)`；后台命令：`* <任务标签> (pi-bg-<…>)`；
-	 * - ask 超时后仍在等回信：`Waiting for <名字> response`。
+	 * - 等待回复：`* Waiting for <名字> response (wait-<…>)`（wait 节点 id 做括号内的标识）。
 	 */
-	const taskDetailLines = (): string[] => {
-		const lines: string[] = processItems.map((item) => `* ${item.label} (${item.tmux})`);
-		for (const wait of pendingLateWaits.values()) {
-			lines.push(`Waiting for ${wait.peer} response`);
-		}
-		return lines;
-	};
+	const taskDetailLines = (): string[] => processItems.map((item) => `* ${item.label} (${item.tmux})`);
 
 	// 渲染 footer 状态：还有活动就显示（主题红色字体）；没有活动清除（防御性：失败不抛）。
 	const render = (): void => {
@@ -503,7 +649,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	// 每一条销掉一个 send 窗口（自愈式：不区分回信发信人——同一时刻通常只等一个；
 	// 宁可少提醒、不误报）。条目时间戳是写入序、从尾向前扫到旧条目即停，开销极小。
 	const reconcileReplies = (ctx: ExtensionContext): void => {
-		const sendSince = pendingSends.values().next().value as number | undefined;
+		const sendSince = pendingSends.values().next().value?.since;
 		const lateSince = pendingLateWaits.values().next().value?.since;
 		const since = [sendSince, lateSince]
 			.filter((value): value is number => typeof value === "number")
@@ -546,19 +692,21 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	// 过期撤销：窗口超过 TTL 仍未收到回信 → 视为「不再等我」，撤下提醒。
 	const pruneExpiredWindows = (): void => {
 		const now = Date.now();
-		for (const [key, sentAt] of pendingSends) {
-			if (now - sentAt > SEND_TTL_MS) pendingSends.delete(key);
+		for (const [key, send] of pendingSends) {
+			if (now - send.since > SEND_TTL_MS) pendingSends.delete(key);
 		}
 		for (const [key, wait] of pendingLateWaits) {
 			if (now - wait.since > LATE_WAIT_TTL_MS) pendingLateWaits.delete(key);
 		}
 	};
 
-	// 统一刷新：传入 ctx 时更新引用；先识别回信、再渲染。
+	// 统一刷新：传入 ctx 时更新引用；先识别回信、同步 wait 节点、重建清单、再渲染。
 	const refresh = (ctx?: ExtensionContext): void => {
 		if (ctx) latestCtx = ctx;
 		pruneExpiredWindows();
 		if (latestCtx) reconcileReplies(latestCtx);
+		syncWaitNodes();
+		rebuildProcessItems();
 		render();
 	};
 
@@ -623,11 +771,12 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			if (!toolName || (toolName !== "agentCall" && toolName !== "intercom")) return;
 			const args = input ?? {};
 			const key = toolCallId ?? `anon-${Date.now()}-${pendingSends.size + pendingAsks.size}`;
+			const peer = peerLabel(args);
 			if (isSendLike(toolName, args)) {
 				// 主动判断：消息里写明「无需回复」的 fire-and-forget 委派，没有要等的东西，不计入等待窗口
-				if (!isNoReplyMessage(args)) pendingSends.set(key, Date.now());
+				if (!isNoReplyMessage(args)) pendingSends.set(key, { since: Date.now(), peer });
 			} else if (isAskLike(toolName, args)) {
-				pendingAsks.add(key);
+				pendingAsks.set(key, { peer });
 			}
 			refresh(ctx);
 		} catch {
@@ -661,8 +810,9 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 					.map((item) => (item?.type === "text" && typeof item.text === "string" ? item.text : ""))
 					.join(" ");
 				if (isAskTimeoutText(text)) {
+					const stored = pendingAsks.get(toolCallId);
 					pendingAsks.delete(toolCallId);
-					pendingLateWaits.set(toolCallId, { peer: peerLabel(input ?? {}), since: Date.now() });
+					pendingLateWaits.set(toolCallId, { peer: stored?.peer ?? peerLabel(input ?? {}), since: Date.now() });
 				}
 			}
 			refresh(ctx);
@@ -743,11 +893,18 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 			mySessionId = "";
 			myTreeRoot = "";
 		}
+		clearMyWaitNodes(); // 删上一条会话（同一 sessionId 恢复）可能残留的 wait 节点
 		processItems = [];
+		scannedItems = [];
 		busy = false;
 		seedLateWaitsFromHistory(ctx);
 		refresh(ctx);
 		void refreshProcesses();
+	});
+
+	// ---- 会话退出：删掉本会话写过的 wait 节点（不留无主的等待进程） ----
+	pi.on("session_shutdown", async () => {
+		clearMyWaitNodes();
 	});
 
 	// 30 秒兜底轮询（等待期间没有任何事件、回信悄悄到达时也能及时清窗）；顺带看门狗。
