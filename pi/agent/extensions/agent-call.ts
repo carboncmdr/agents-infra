@@ -610,11 +610,19 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 				process.env.PI_CHAIN_ROOT ??
 				""
 			).trim();
-			// 2026-12-28 用户立：**tree-root 只能是前端会话**。跑在 tmux 里（进程有 TMUX）却没继承到
-			// tree-root 的会话，说明它是被某个会话拉起的子进程、只是没带上树根信息——
-			// 这时不能把它自己当根（否则凭空多出一棵假树），留空等归属解析。
-			const spawnedInTmux = Boolean(process.env.TMUX);
-			myTreeRoot = inherited || (spawnedInTmux ? "" : id);
+			// 2026-12-30 用户改：前端渲染了的 tmux 会话也可以自封为根——
+			// tmux 可以挂在前端渲染（attached client ≥ 1），软件重启后 pi 进程仍活在 tmux 里，
+			// 根不会随重启丢失。只有「tmux 里但无前端客户端附着」的会话才仍按无根处理。
+			let tmuxFrontRendered = false;
+			if (process.env.TMUX) {
+				try {
+					const r = await pi.exec("tmux", ["display-message", "-p", "-t", process.env.TMUX_PANE ?? "", "#{session_attached}"], { timeout: 3_000 });
+					tmuxFrontRendered = r.code === 0 && Number(String(r.stdout ?? "").trim()) > 0;
+				} catch {
+					tmuxFrontRendered = false;
+				}
+			}
+			myTreeRoot = inherited || (!process.env.TMUX || tmuxFrontRendered ? id : "");
 			const tmux = await ownTmuxName(pi);
 			writeNode(id, { kind: "session", root: myTreeRoot, cwd: process.cwd(), tmux: tmux || undefined });
 		} catch {
