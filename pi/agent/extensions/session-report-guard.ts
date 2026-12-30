@@ -184,8 +184,8 @@ export default function (pi: ExtensionAPI) {
 			}
 			if (removed.length === 0) return;
 
-			let cleaned = kept.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
-			cleaned += "\n\n（已隐去其它会话的内容）";
+			// 2026-12-30 用户：不要附加「已隐去其它会话的内容」这类提示，删掉违规行即可，静默处理。
+			const cleaned = kept.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
 
 			pendingReminder =
 				"【session-report-guard 回执】你上一轮回复里有 " +
