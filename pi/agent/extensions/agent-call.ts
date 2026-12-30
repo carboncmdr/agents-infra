@@ -502,7 +502,14 @@ let myTreeRoot = "";
 /** 目标节点的 tree-root：查不到记录时返回 undefined（视为新节点）。 */
 function treeRootOf(sessionId: string | undefined): string | undefined {
 	if (!sessionId) return undefined;
-	return readNode(sessionId)?.root;
+	const direct = readNode(sessionId)?.root;
+	if (direct) return direct;
+	// 2026-12-30：节点可能只按 tmux 名落盘（`pi-<alias>.json`）而不带 session-id 键；
+	// 这时扫一遍所有节点：只要有节点的 root === 目标 sessionId，说明它就是自己的根。
+	for (const { node } of listNodes()) {
+		if (node.root === sessionId) return sessionId;
+	}
+	return undefined;
 }
 
 /** 自己所在的 tmux 会话名（不在 tmux 里 / 取不到时返回空串）。 */
