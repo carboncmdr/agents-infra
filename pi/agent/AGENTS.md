@@ -165,6 +165,15 @@ AI 对 git 暂存区（staging area / index）**自主能做的只有只读查�
 
 > 完整细则：`~/.pi/agent/docs/operations/tools.md`（「后台进程一律跑在 tmux 里（2026-11-16 用户立，工具强制）」节）。
 
+### 后台进程必须带 process-tree 根（2026-12-30 用户立，工具强制）
+
+**没有 tree-root（`PI_PROCESS_ROOT` 继承而来）的会话，禁止启动任何后台进程。** tmux 里、又没继承到 `PI_PROCESS_ROOT` 的会话属于无根会话：它派生的子进程只会是一串「未归属」孤儿节点（既看不出归属，也不会随树收尾清理）。
+
+- **禁止使用**：`backgroundRun`、`macminiRun` 的 `background:true`、`agentWake`、`agentCall`、`bash` 里自起 tmux 会话。没有 AI 端逃生门——回到带根的前端会话（不在 tmux 里的那个）重新发起。
+- **工具强制**：`~/.pi/agent/extensions/bg-root-guard.ts`（session_start 提示 + tool_call 拦截 + 每轮系统提示）。
+
+> 完整细则：`~/.pi/agent/docs/operations/collab.md`（「process-tree」节）。
+
 ### 私有内容目录 `~/.dev/private`（2026-11-05 用户立，工具强制）
 
 项目里那些被 `.gitignore` 忽略、但**跨机需要保持一致**的私密内容——隐私待办（`TODO.local.md` / `TODO-archive.local.md` / `CHANGELOG.local.md` / `AGENTS.local.md`）、`backup/` 备份目录、本机文档（`docs/`）、交易凭证、素材图片等——**本体统一放 `~/.dev/private/<仓库名>/<相对路径>`**，项目里同名的位置放一个**软链接**指过来。这样「项目目录 clone 下来就是干净的公开仓库」和「私密内容跨机一致」同时成立：项目代码走 GitHub，`~/.dev/private` 走 Syncthing。
