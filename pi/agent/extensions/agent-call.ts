@@ -663,6 +663,22 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 		}
 	});
 
+	// intercom 工具的 send/ask 也登记任务摘要（agentCall 走的是上面的 recordTaskLabel；这里补 intercom 直发那条路）
+	pi.on("tool_call", async (event) => {
+		try {
+			const name = String((event as { toolName?: string }).toolName ?? "");
+			if (name !== "intercom") return undefined;
+			const input = ((event as { input?: Record<string, unknown> }).input ?? {}) as Record<string, unknown>;
+			const action = String(input.action ?? "");
+			const to = String(input.to ?? "");
+			const message = String(input.message ?? "");
+			if ((action === "send" || action === "ask") && to && message) recordTaskLabel(to, message);
+		} catch {
+			// 摘要登记失败不影响工具调用
+		}
+		return undefined;
+	});
+
 	const pendingOutbox = new Map<string, (result: OutboxResult) => void>();
 	pi.events.on(OUTBOX_RESULT_EVENT, (result: OutboxResult) => {
 		if (!result || typeof result.requestId !== "string") return;

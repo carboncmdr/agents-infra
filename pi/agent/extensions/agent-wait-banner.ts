@@ -570,6 +570,8 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 				try {
 					const alias = name.replace(/^pi-/, "");
 					const tf = join(TREE_DIR, `task-${alias.replace(/[^A-Za-z0-9._-]/g, "-")}.json`);
+					const tf2 = join(TREE_DIR, `task-${name.replace(/[^A-Za-z0-9._-]/g, "-")}.json`);
+					if (!existsSync(tf) && existsSync(tf2)) { try { writeFileSync(tf, readFileSync(tf2)); } catch {} }
 					const tn = JSON.parse(readFileSync(tf, "utf8")) as { task?: string };
 					const t = (tn.task ?? "").trim();
 					if (t && Date.now() - Number((tn as { updatedAt?: number }).updatedAt ?? 0) < 6 * 3600 * 1000) taskNote = ` — ${t}`;
