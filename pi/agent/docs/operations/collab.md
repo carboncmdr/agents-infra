@@ -23,12 +23,12 @@
 
 术语：树根称 **tree-root**（不再叫 chain root；环境变量 `PI_PROCESS_ROOT`，旧名 `PI_TREE_ROOT` / `PI_CHAIN_ROOT` 仅作兼容）。用户直接交互、**在前端渲染的那个 pi 进程是这棵 process-tree 的 tree-root（root node）**；这棵树里的其它进程都是它的节点，**统一叫 bg-process，不再分「后台任务」和「后台会话」**：
 
-- **两类节点**：① pi 会话（`agentCall` / `agentWake` 拉起，headless 运行，tmux 会话 `pi-<名字>`）；② 后台命令（`backgroundRun` 在 tmux 里跑的命令 `pi-bg-*`、macminiRun 的 `pi-mm-*`）。层级不限、数量不限，也可以跨机器（在别的可用机器拉起，仍属同一棵树）。
+- **三类节点**（2026-12-30 增：等待回复也是 process）：① pi 会话（`agentCall` / `agentWake` 拉起，headless 运行，tmux 会话 `pi-<名字>`）；② 后台命令（`backgroundRun` 在 tmux 里跑的命令 `pi-bg-*`、`macminiRun` 的 `pi-mm-*`）；③ 等待回复（`agentCall` / `intercom` 发出后未回信，写成 `wait-<调用 id>.json`，`kind: "wait"`，字段 `{ root, session, peer, label }`；回信到达 / 超时撤销 / 失败 / 用户输入 / 会话退出时删节点）。层级不限、数量不限，也可以跨机器（在别的可用机器拉起，仍属同一棵树）。
 - **同一棵树**：任意节点都可以 `agentCall` / `agentWake` 树内已有的任意节点，或拉起新节点（新节点自动入同一棵树）。
-- **状态与判定**：每个节点在 `state/process-trees/` 里有一条记录（pi 会话按 sessionId、后台命令按 tmux 会话名；`{ kind, root, cwd, tmux?, label? }`，旧目录 `state/trees/` 只读兜底）。节点的 `root` 由拉起方通过环境变量继承，没有父节点的会话自成一棵树（root）。`agentCall` / `agentWake` 在联系前校验目标 `root` 是否等于自己的，不等直接拒绝。
+- **状态与判定**：每个节点在 `state/process-trees/` 里有一条记录（pi 会话按 sessionId、后台命令按 tmux 会话名、等待回复按 `wait-<调用 id>`；`{ kind, root, cwd?, tmux?, label?, session?, peer? }`，`kind` 取 `session` / `task` / `wait`，旧目录 `state/trees/` 只读兜底）。节点的 `root` 由拉起方通过环境变量继承，没有父节点的会话自成一棵树（root）。`agentCall` / `agentWake` 在联系前校验目标 `root` 是否等于自己的，不等直接拒绝。
 - **清理边界（2026-12-28 用户立）**：后台会话清理（`tmux kill-session`、sweep）**只许清本树内自己拉起的节点**。**其它树的节点（tree-root 与本会话不同）一律不碰**，不归本会话管；**「未归属」（解析不出 tree-root / 无节点记录）的也不能碰，必须等用户确认**——footer 的「未归属」标签只是本会话视角下的解析失败兜底，不代表它是游离可清会话。后台命令（`pi-bg-*` / `pi-mm-*`）不属清扫对象（长跑就是正经工作）。
 - **树间隔离**：**不能呼叫 / 唤醒其它树里的任意节点**。树由 root 唯一标定（root 就是那个前端渲染、与用户交互的 pi 会话）。理由：用户交给某个前端会话的任务集合，汇报也必须回到同一个前端，否则任务归属混乱。
-- **footer（2026-12-29 统一口径）**：每个前端会话只显示**自己这棵树里在跑的 bg-process**（后台命令 + 未完成的 pi 会话），汇总行只有一句 `Background process(s) running: N. Please wait!`，明细行统一 `* <标签> (<tmux 会话名>)`；等待回复另起一句 `Waiting for <名字> response...` / `Waiting for N reply...`；已完成的 pi 会话不展示（完成后分支 push 到 GitHub 留存、本地 worktree 与分支清理，需要时回溯）。
+- **footer（2026-12-29 口径，2026-12-30 改）**：每个前端会话只显示**自己这棵树里的进程**（后台命令 + 未完成的 pi 会话 + 属于本会话的 wait 节点），汇总行只有一句 `Background process(s) running: N. Please wait!`（等待回复不再另起一句，计入同一个 N），明细行统一 `* <标签> (<tmux 会话名 / wait 节点 id>)`——等待的行是 `* Waiting for <名字> response (wait-…)`；已完成的 pi 会话不展示（完成后分支 push 到 GitHub 留存、本地 worktree 与分支清理，需要时回溯）。
 - **树的生命周期（2026-12-28 用户立）**：**root 没了，整棵树都必须关闭**——用户关闭 root 会话（前端渲染的那个）后，树里所有后台 pi 会话一并关闭，绝不允许留下没有 root 的残树挂在后端。实现两层：① root 会话退出时（session_shutdown 等）主动关闭本树全部 pi 会话节点；② 看门狗定期核对每个节点的 `root` 是否还活着（intercom 在线列表），root 不在就退出该节点。**后台命令不跟着死**（2026-11-16 立规：窗口挂了工作也不丢，重开 root 时由 `background-tasks` 收养）。
 - **未定细节**（实现时确认）：headless 会话的命名 / 标识；跨机拉起时 root 如何随环境变量过 SSH；节点被手动清理后其子树是否自动重挂到 root。
 

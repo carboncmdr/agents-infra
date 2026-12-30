@@ -415,7 +415,7 @@ async function wakeSession(
 const TREE_DIR = join(homedir(), ".pi", "agent", "state", "process-trees");
 const LEGACY_TREE_DIR = join(homedir(), ".pi", "agent", "state", "trees");
 
-type ProcessKind = "session" | "task";
+type ProcessKind = "session" | "task" | "wait";
 type ProcessNode = {
 	kind: ProcessKind;
 	root: string;
@@ -431,7 +431,7 @@ function parseNode(raw: unknown): ProcessNode | undefined {
 	const node = raw as Partial<ProcessNode> | null;
 	if (!node || typeof node.root !== "string" || !node.root) return undefined;
 	return {
-		kind: node.kind === "task" ? "task" : "session",
+		kind: node.kind === "task" ? "task" : node.kind === "wait" ? "wait" : "session",
 		root: node.root,
 		cwd: typeof node.cwd === "string" ? node.cwd : undefined,
 		tmux: typeof node.tmux === "string" ? node.tmux : undefined,
@@ -550,6 +550,11 @@ async function shutdownTree(pi: ExtensionAPI, rootId: string): Promise<void> {
 		const cwds = new Set<string>();
 		for (const { id, node } of nodes) {
 			if (id === rootId) continue;
+			// 等待节点（kind=wait，agent-wait-banner 写入）不对应 tmux 会话：整棵树关闭时一并删掉。
+			if (node.kind === "wait") {
+				removeNode(id);
+				continue;
+			}
 			// 后台命令（backgroundRun / macminiRun）不在这里关：那些是「窗口挂了工作也不丢」的持久任务，
 			// 重开 root 时由 background-tasks 收养（2026-11-16 用户立规）。
 			if (id.startsWith("pi-") && !id.startsWith("pi-bg-") && !id.startsWith("pi-mm-")) targets.add(id);
