@@ -518,6 +518,25 @@ async function ownTmuxName(pi: ExtensionAPI): Promise<string> {
 }
 
 /** 拉起子会话时先登记占位节点（tmux 名 → tree-root）：它注册到 intercom 之前 footer 也能认出归属。 */
+/** 把发出消息的首行登记为 peer 的当前任务摘要（供 footer 明细展示）。 */
+function recordTaskLabel(peer: string, message: string): void {
+	try {
+		const task = String(message ?? "")
+			.split("\n")
+			.map((l) => l.trim())
+			.find((l) => l.length > 0);
+		if (!task || !peer) return;
+		const short = task.length > 40 ? task.slice(0, 40) + "…" : task;
+		mkdirSync(TREE_DIR, { recursive: true });
+		writeFileSync(
+			join(TREE_DIR, `task-${peer.replace(/[^A-Za-z0-9._-]/g, "-")}.json`),
+			JSON.stringify({ kind: "task-label", peer, task: short, updatedAt: Date.now() }, null, 2),
+		);
+	} catch {
+		// 写不进去只影响 footer 明细展示
+	}
+}
+
 function recordSpawn(tmuxName: string, root: string, cwd?: string): void {
 	if (!tmuxName || !root) return;
 	writeNode(tmuxName, { kind: "session", root, cwd });
@@ -818,6 +837,7 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 					}
 					onUpdate?.({ content: [{ type: "text", text: `✅ ${woke.detail}，正在发送消息…` }] });
 				}
+				recordTaskLabel(name, message);
 				if (mode === "send") {
 					const sent = await sendViaOutbox(name, message);
 					return { content: [{ type: "text", text: sent.ok ? `✅ ${sent.detail}` : `❌ ${sent.detail}` }] };
