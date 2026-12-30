@@ -167,7 +167,7 @@ AI 对 git 暂存区（staging area / index）**自主能做的只有只读查�
 
 ### 后台进程必须带 process-tree 根（2026-12-30 用户立，工具强制）
 
-**没有 tree-root（`PI_PROCESS_ROOT` 继承而来）的会话，禁止启动任何后台进程。** tmux 里、又没继承到 `PI_PROCESS_ROOT` 的会话属于无根会话：它派生的子进程只会是一串「未归属」孤儿节点（既看不出归属，也不会随树收尾清理）。
+**没有 tree-root（`PI_PROCESS_ROOT` 继承而来）的会话，禁止启动任何后台进程。** tmux 里、又没继承到 `PI_PROCESS_ROOT` 的会话属于无根会话：它派生的子进程只会是一串 `NO ROOT` 孤儿节点（既看不出归属，也不会随树收尾清理）。
 
 - **禁止使用**：`backgroundRun`、`macminiRun` 的 `background:true`、`agentWake`、`agentCall`、`bash` 里自起 tmux 会话。没有 AI 端逃生门——回到带根的前端会话（不在 tmux 里的那个）重新发起。
 - **工具强制**：`~/.pi/agent/extensions/bg-root-guard.ts`（session_start 提示 + tool_call 拦截 + 每轮系统提示）。
@@ -303,7 +303,7 @@ KeePass 数据库（`*.kdbx`）与密钥文件（`~/Key/` 下）**丢了就回�
 - **其它 agent 的项目（含它的 Agent 项目本身）一律不可改（2026-12-18 用户立，硬性，工具强制）**：Agent 项目由各自的 agent 自己管理——别的 agent 不得修改该项目的任何内容（代码、规则文档 `AGENTS.md` / `.pi/` 下的文件、CHANGELOG、TODO 全算，**没有「接触时顺手改」的例外**）。确实需要它变，只能 call 那个 agent，由它建 worktree、再 call 它自己的 agentWorker 去改；证据驱动的偏差只做「上报 + 等对方改」，不代改。子项目同理（走它的负责人）。**工具强制**：`extensions/project-write-scope-guard.ts` 拦住 `write` / `edit` 到别人项目的路径；`bash` 写命令靠本条规则 + 人工审。
 - **呼叫协议（2026-12-18 用户立；2026-12-27 补 Worker 编号约定，工具强制）**：子项目会话按 `<项目名>-projLeader` / **`<项目名>-projWorker-<编号>`** 命名，**不用负责人名字**（会话名用项目名，不用人格名）；**Worker 名字必须带编号**（`-1`、`-2` 递增，并行多开时名字本身就分得开——`agentWake` 只认名字，同名的会把消息/唤醒打到别的会话上），**跨会话联络一律用 session-id**（编号只是名牌、不是唯一地址）；只能 call 「自己负责的项目」的 projLeader / projWorker，**别人负责的子项目不直接 contact**——要它变就 call 它的负责人（该 Agent 的 agentLeader，在 Agent 项目根），由负责人建 worktree 并派 `<项目名>-projWorker-<编号>` 干活。违反时 `agentCall` / `agentWake` 直接拒绝。
 - **常设授权**：其它 agent 仓库有待提交内容 → 直接委派对方用 `/add` → `/commit` 处理，不问用户；本会话不替对方做 git 写操作。
-- **bg-process（2026-12-29 用户改：bg-task 与 bg-session 统一为 bg-process，session-tree → process-tree；2026-12-30 增：等待回复也是 process）**：后台会话（pi 会话，tmux `pi-*`）、后台命令（`backgroundRun` 的 `pi-bg-*`、`macminiRun` 的 `pi-mm-*`）与**等待回复**（`agentCall` / `intercom` 发出后未回信，写成 `state/process-trees/wait-<id>.json` 的 `kind: "wait"` 节点）不再分开叫，都是本 process-tree 里的一个进程；footer 汇总行只一句 `Background process(es) running: N. Please wait!`（等待也计入 N），明细行 `* <标签> (<tmux 会话名 / wait 节点 id>)`。**后台会话用完即清**：空闲 ≥30 分钟且无人附着即清（只清 `pi-` 前缀的 tmux 会话；后台命令不属清扫对象），**且只清本会话自己 process-tree 内、自己拉起的节点**。**其它树的节点（tree-root 不同）绝不碰**；**「未归属」（解析不出 tree-root）的会话也不碰，必须先等用户确认**——把「未归属」当成可清理的游离会话是错的（2026-12-28 用户立，曾误杀另一棵 tree 的节点）。用户终端里的会话一律不许用命令关闭。进程树状态在 `state/process-trees/`（节点 `kind`：`session` / `task` / `wait`），环境变量 `PI_PROCESS_ROOT`（旧名 `PI_TREE_ROOT` / `PI_CHAIN_ROOT` 兼容）。
+- **bg-process（2026-12-29 用户改：bg-task 与 bg-session 统一为 bg-process，session-tree → process-tree；2026-12-30 增：等待回复也是 process）**：后台会话（pi 会话，tmux `pi-*`）、后台命令（`backgroundRun` 的 `pi-bg-*`、`macminiRun` 的 `pi-mm-*`）与**等待回复**（`agentCall` / `intercom` 发出后未回信，写成 `state/process-trees/wait-<id>.json` 的 `kind: "wait"` 节点）不再分开叫，都是本 process-tree 里的一个进程；footer 汇总行只一句 `Background process(es) running: N. Please wait!`（等待也计入 N），明细行 `* <标签> (<tmux 会话名 / wait 节点 id>)`。**后台会话用完即清**：空闲 ≥30 分钟且无人附着即清（只清 `pi-` 前缀的 tmux 会话；后台命令不属清扫对象），**且只清本会话自己 process-tree 内、自己拉起的节点**。**其它树的节点（tree-root 不同）绝不碰**；**`NO ROOT`（解析不出 tree-root，footer 里红色字体显示）的会话也不碰，必须先等用户确认**——把 `NO ROOT` 当成可清理的游离会话是错的（2026-12-28 用户立，曾误杀另一棵 tree 的节点）。用户终端里的会话一律不许用命令关闭。进程树状态在 `state/process-trees/`（节点 `kind`：`session` / `task` / `wait`），环境变量 `PI_PROCESS_ROOT`（旧名 `PI_TREE_ROOT` / `PI_CHAIN_ROOT` 兼容）。
 
 > 完整细则：`~/.pi/agent/docs/operations/collab.md`（「会话间协作（agentCall：跨会话联系其他 agent）」节）。
 
