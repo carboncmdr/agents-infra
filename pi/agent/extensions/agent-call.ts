@@ -641,7 +641,21 @@ export default function agentCallExtension(pi: ExtensionAPI) {
 					tmuxFrontRendered = false;
 				}
 			}
-			myTreeRoot = inherited || (!process.env.TMUX || tmuxFrontRendered ? id : "");
+			// 2026-12-30 用户提：把 root 持久化回填——进程环境丢了的恢复会话，从盘上自己那份节点记录里把 root 读回来，
+			// 并写回 process.env.PI_PROCESS_ROOT，让它派生的子会话继续继承同一棵树。
+			let restoredRoot = "";
+			if (!inherited) {
+				try {
+					const rec = JSON.parse(readFileSync(join(TREE_DIR, `${id}.json`), "utf8")) as { root?: string };
+					const r = String(rec.root ?? "").trim();
+					// 只接受「自己就是根」或「根节点记录仍在」的回填，避免复活半死的树
+					if (r && (r === id || existsSync(join(TREE_DIR, `${r}.json`)))) restoredRoot = r;
+				} catch {
+					// 没有旧记录：按新会话处理
+				}
+			}
+			myTreeRoot = inherited || restoredRoot || (!process.env.TMUX || tmuxFrontRendered ? id : "");
+			if (myTreeRoot && !process.env.PI_PROCESS_ROOT) process.env.PI_PROCESS_ROOT = myTreeRoot;
 			const tmux = await ownTmuxName(pi);
 			writeNode(id, { kind: "session", root: myTreeRoot, cwd: process.cwd(), tmux: tmux || undefined });
 		} catch {
