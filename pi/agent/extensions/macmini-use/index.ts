@@ -69,7 +69,7 @@ function buildBrief(): string {
 		: `- 分流（用 \`macminiRun\` 工具，别手写 ssh）：预计会占本机 CPU / 内存十几秒以上的编译 / 构建 / 测试套件 / 媒体转码 / 批量渲染 / 数据回测 / 大文件扫描 / 大下载；上面负载是「中 / 重」时把门槛再降，看着会跑一阵就分流。`;
 	const memLine = night
 		? `- **第二目标：减少本机资源压力，别让 macOS 把 cmux / Ghostty 终端进程杀掉（2026-12-06 用户立）**：现在是夜间禁时段，压力「中 / 重」时先把本机吃内存的活停掉、除几秒级命令外不跑；其余延后到 08:00 之后再用 macmini。`
-		: `- **第二目标：减少本机资源压力，别让 macOS 把 cmux / Ghostty 终端进程杀掉（2026-12-06 用户立）**：内存压力「中」→ 中等内存的活（npm/pnpm 脚本、vite/tsc、node、xcodebuild、docker、Chrome headless）也往外推；「重」→ 除几秒级命令与必须本机的操作外一律走 macmini。**任务跑到一半也要随时看压力**：发现升到「重」就立刻停掉本机重活、用 macminiRun 重跑（能断点续跑就续，不能就整段搬），不要等它跑完。`;
+		: `- **第二目标：减少本机资源压力，别让 macOS 把 cmux / Ghostty 终端进程杀掉（2026-12-06 用户立）**：内存压力「中」→ 中等内存的活（npm/pnpm 脚本、vite/tsc、node、xcodebuild、docker、Chrome headless）也往外推；「重」→ 除几秒级命令与必须本机的操作外一律走 macmini。**任务跑到一半也要随时看压力**：发现升到「重」就立刻停掉本机重活、用 macminiRun 重跑（能断点续跑就续，不能就整段搬），不要等它跑完。**收到内存压力提醒不需要回一段话确认**（「已检查」「没有后台任务」「无需迁移」之类）：直接按规则处理，没有本机重活就保持安静（2026-12-30 用户立，工具强制）。`;
 	const closing = night
 		? `- **夜间禁时段（${NIGHT_WINDOW_LABEL}）**：现在处于禁时段，macmini 不可用（守卫会拦 macminiRun / macminiStatus / ssh mac-mini / 本地 macmini CLI）；唯一例外是收尾禁时段前起的远端后台任务（tail 日志 / tmux kill-session 停任务）。`
 		: `- 结论落到行动：分流时说一句「这个放 macmini 跑」；长任务用 \`macminiRun\` 的 background，稍后读日志把结果带回来。`;
@@ -171,6 +171,73 @@ const NIGHT_DENY = (target: string, now: number = Date.now()) =>
 	`- 唯一放行：收尾禁时段前已经跑起来的远端后台任务（tail 日志 / pgrep 探测 / tmux kill-session 停任务）。\n` +
 	`- 这条规则没有 AI 端逃生门：夜间确实要用 macmini，只能由用户本人手敲 /macmini 或自己在终端操作；AI 不得加任何标记绕过。`;
 
+/** 取消息里的纯文本（text part）。 */
+function pressureTextOf(message: unknown): string {
+	try {
+		const content = (message as { content?: unknown })?.content;
+		if (typeof content === "string") return content;
+		if (!Array.isArray(content)) return "";
+		return content
+			.map((part) => {
+				const p = part as { type?: string; text?: string };
+				return p?.type === "text" && typeof p.text === "string" ? p.text : "";
+			})
+			.filter(Boolean)
+			.join("\n");
+	} catch {
+		return "";
+	}
+}
+
+/** 是否带非文本内容（工具调用 / 图片等）——有就不算「纯确认回复」。 */
+function hasNonTextPart(message: unknown): boolean {
+	try {
+		const content = (message as { content?: unknown })?.content;
+		if (!Array.isArray(content)) return false;
+		return content.some((part) => {
+			const t = (part as { type?: string })?.type;
+			return t !== "text" && t !== "thinking";
+		});
+	} catch {
+		return true;
+	}
+}
+
+/** 把消息里第一个 text part 换成新文本（保持 role 不变）。 */
+function pressureReplaceText(message: unknown, text: string): unknown {
+	const msg = message as { content?: unknown } & Record<string, unknown>;
+	const content = msg.content;
+	if (typeof content === "string") return { ...msg, content: text };
+	if (!Array.isArray(content)) return message;
+	let done = false;
+	const parts = content.map((part) => {
+		const p = part as { type?: string; text?: string };
+		if (!done && p?.type === "text" && typeof p.text === "string") {
+			done = true;
+			return { ...p, text };
+		}
+		return part;
+	});
+	return { ...msg, content: parts };
+}
+
+/**
+ * 是否是「内存压力提醒的纯确认回复」：短、无代码块、带确认句式 + 压力/后台任务话题。
+ * 例如「已检查本会话：没有后台任务在运行……无需迁移」「明白，后续一律走 macmini」。
+ * 正常任务汇报（带工具调用、长文或代码块）不会命中。
+ */
+function isPressureAck(text: string): boolean {
+	const t = text.trim();
+	if (!t || t.length > 800) return false;
+	if (t.includes("```")) return false;
+	const topic = /(内存压力|后台任务|重活|迁移|macmini)/i.test(t);
+	if (!topic) return false;
+	const strong =
+		/(已检查|已确认|检查过了|没有后台任务|无后台任务|没有.{0,8}(本机重活|在跑|吃内存)|无需迁移|不用迁移|不需要迁移|暂无.{0,6}(需要|任务))/;
+	const ackStart = /^(?:[-*•·\s]*)(?:已检查|已确认|收到|明白|了解|好的|没问题|已完成检查)/;
+	return strong.test(t) || (ackStart.test(t) && /(提醒|规则|后续.{0,12}(一律)?走\s*macmini)/i.test(t));
+}
+
 export default function (pi: ExtensionAPI) {
 	// macmini 上不启用：不能把活分流给自己
 	if (isMacminiHost()) return;
@@ -186,6 +253,10 @@ export default function (pi: ExtensionAPI) {
 	let lastPressure: ReturnType<typeof pressureLevel> = "轻";
 	let lastWarnAt = 0;
 	let monitor: ReturnType<typeof setInterval> | undefined;
+	// 内存压力提醒的「不要回确认」守卫（2026-12-30 用户立，工具强制）：
+	// 记录最近一次提醒时间，用于识别紧随其后的纯确认回复；回执下一轮只给 AI 看。
+	let lastPressureNoticeAt = 0;
+	let pendingPressureReceipt: string | null = null;
 
 	function pressureSteer(): void {
 		const sample = readPressure();
@@ -198,11 +269,13 @@ export default function (pi: ExtensionAPI) {
 		lastWarnAt = now;
 		const { level: cpuLevel } = localLoad();
 		// 夜间禁时段（2026-12-07 用户立）：压力「重」仍要催停本机任务，但不能再叫 AI 往 macmini 搬
-		const content = inNightWindow()
+		const content = (inNightWindow()
 			? `【macmini-use 中途迁移】${describePressure(sample)}、CPU 负载「${cpuLevel}」 → 本机内存压力已「重」，cmux / Ghostty 这类终端进程有被 macOS 杀掉的风险。\n` +
 				`但现在是${nightNote()}，macmini 不可用。立刻处理：① 停掉本机上还在跑的吃内存任务（后台任务用 backgroundStop、前台进程 kill，本轮剩余的本机命令别再继续）；② 需要重跑的活延后到 08:00 之后再搬 macmini，或先问用户是否接受本机慢跑 / 延后；③ 不要为了腾内存去绕夜间守卫。`
 			: `【macmini-use 中途迁移】${describePressure(sample)}、CPU 负载「${cpuLevel}」 → 本机内存压力已「重」，cmux / Ghostty 这类终端进程有被 macOS 杀掉的风险。\n` +
-				`立刻处理：① 停掉本机上还在跑的吃内存任务（后台任务用 backgroundStop、前台进程 kill，本轮剩余的本机命令别再继续）；② 把同一件事改用 macminiRun 重跑（长任务加 background:true，之后 tail 日志）；能断点续跑就带断点参数，不能就整段搬；③ 接下来除几秒级命令与必须本机的操作，一律走 macmini。`;
+				`立刻处理：① 停掉本机上还在跑的吃内存任务（后台任务用 backgroundStop、前台进程 kill，本轮剩余的本机命令别再继续）；② 把同一件事改用 macminiRun 重跑（长任务加 background:true，之后 tail 日志）；能断点续跑就带断点参数，不能就整段搬；③ 接下来除几秒级命令与必须本机的操作，一律走 macmini。`) +
+			`\n（不要专门回一段话确认本条——直接按上面处理；没有要迁移的本机重活就保持安静，继续原任务。）`;
+		lastPressureNoticeAt = now;
 		try {
 			void pi
 				.sendMessage(
@@ -275,12 +348,18 @@ export default function (pi: ExtensionAPI) {
 			const signals = detectTaskSignals(userPrompt);
 			const lines: string[] = [];
 
+			if (pendingPressureReceipt) {
+				lines.push(pendingPressureReceipt);
+				pendingPressureReceipt = null;
+			}
 			if (memLevel !== "轻") {
+				lastPressureNoticeAt = Date.now();
 				lines.push(
 					`【macmini-use 内存压力「${memLevel}」】${describePressure(sample)}。macOS 的 Jetsam 会因内存压力直接杀掉终端进程（cmux / Ghostty 被系统杀就是这么来的）。` +
 						(memLevel === "重"
 							? `本轮的活除几秒级命令与必须本机的操作外一律走 macminiRun；本机还有没跑完的吃内存任务就先停掉再搬。`
-							: `中等内存的活（npm/pnpm 脚本、vite/tsc、jest/vitest、xcodebuild、docker、Chrome headless）优先放 macmini；几秒级短命令仍可本机。`),
+							: `中等内存的活（npm/pnpm 脚本、vite/tsc、jest/vitest、xcodebuild、docker、Chrome headless）优先放 macmini；几秒级短命令仍可本机。`) +
+						`（收到本条不要专门回一段话确认——直接按规则处理即可，没有本机重活就保持安静。）`,
 				);
 			}
 
@@ -308,6 +387,29 @@ export default function (pi: ExtensionAPI) {
 			return Object.keys(result).length > 0 ? result : undefined;
 		} catch {
 			// 注入失败不影响会话
+		}
+	});
+
+	// ⑥ 纯确认回复守卫（2026-12-30 用户立，工具强制）：收到内存压力提醒后，AI 常回一段
+	// 「已检查…没有后台任务…无需迁移…后续走 macmini」的说明——用户不需要这类提示。
+	// 这里把紧随提醒之后的纯确认回复整条隐去（留零宽占位，界面上不可见），并给 AI
+	// 下一轮投一条 display:false 回执纠正；正常任务汇报（带工具调用 / 长文 / 代码块）不动。
+	pi.on("message_end", async (event) => {
+		try {
+			const message = (event as { message?: { role?: string; content?: unknown } })?.message;
+			if (message?.role !== "assistant") return;
+			if (Date.now() - lastPressureNoticeAt > 10 * 60_000) return;
+			const rawText = pressureTextOf(message);
+			if (!rawText) return;
+			if (hasNonTextPart(message)) return; // 带工具调用的回复不是纯确认
+			if (isPressureAck(rawText)) {
+				pendingPressureReceipt =
+					"【macmini-use 回执】你上一轮只是用一段话确认内存压力提醒（如「已检查，没有后台任务，无需迁移」），这类确认已被隐去。" +
+					"用户 2026-12-30 立规：收到内存压力提醒不需要回提示说明——直接按规则处理（有本机重活就停并搬 macmini；没有就继续当前任务或保持安静），不要在回复里复述检查结果。";
+				return { message: pressureReplaceText(message, "\u200b") };
+			}
+		} catch {
+			// 判定异常时不阻塞会话
 		}
 	});
 
