@@ -544,9 +544,18 @@ function recordSpawn(tmuxName: string, root: string, cwd?: string): void {
 
 /** 跨树拒绝：目标 tree-root ≠ 本会话的 tree-root（且两边都有记录）时返回拒绝文案。 */
 function treeDenial(targetSessionId: string | undefined, targetLabel: string): string | undefined {
-	if (!myTreeRoot || !targetSessionId) return undefined;
+	// 2026-12-30 用户立规收紧：**只能派给同根节点**。本会话自己没有根（NO ROOT）时同样拒绝派活——
+	// 否则无根会话会成为跨树派单的漏洞口（此前 `!myTreeRoot` 直接放行，把任务派给了别的树）。
+	if (!targetSessionId) return undefined;
+	if (!myTreeRoot) {
+		return `本会话无 process-tree 根（NO ROOT），按规则不得向其它会话派活（目标「${targetLabel}」）；请从带根的前端会话重新发起。`;
+	}
 	const targetRoot = treeRootOf(targetSessionId);
-	if (!targetRoot || targetRoot === myTreeRoot) return undefined;
+	if (!targetRoot) {
+		// 目标没有根记录：无法证明同根 → 拒绝（宁严不松）
+		return `无法确认「${targetLabel}」与本会话同根（目标无 process-tree 归属记录），拒绝派活。`;
+	}
+	if (targetRoot === myTreeRoot) return undefined;
 	return (
 		`跨 process-tree 被拒绝：「${targetLabel}」属于另一棵 process-tree（tree-root ${targetRoot.slice(0, 8)}…），` +
 		`本会话的 tree-root 是 ${myTreeRoot.slice(0, 8)}…。\n` +
