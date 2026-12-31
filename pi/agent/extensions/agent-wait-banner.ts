@@ -618,7 +618,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 * - 等待回复：`* Waiting for <名字> response (wait-<…>)`（wait 节点 id 做括号内的标识）。
 	 */
 	// 2026-12-31 用户：明细行要标明进程类型——pi-session 进程 vs 普通进程（后台命令）/ 等回信窗口
-	const kindTag = (k: ProcessKind): string => (k === "session" ? "[pi-session]" : k === "wait" ? "[等回信]" : "[普通进程]");
+	const kindTag = (k: ProcessKind): string => (k === "session" ? "[pi-session: true]" : "[pi-session: false]");
 	const taskDetailLines = (): string[] => processItems.map((item) => `* ${kindTag(item.kind)} ${item.label} (${item.tmux})`);
 
 	// 渲染 footer 状态：还有活动就显示（主题红色字体）；没有活动清除（防御性：失败不抛）。
