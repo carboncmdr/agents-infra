@@ -76,30 +76,16 @@ export default function (pi: ExtensionAPI) {
 			if (String((event as { toolName?: string }).toolName ?? "") !== "intercom") return undefined;
 			const input = ((event as { input?: Record<string, unknown> }).input ?? {}) as Record<string, unknown>;
 			const action = String(input.action ?? "");
+			// 2026-12-31 用户定稿：派活入口统一到 agentCall / agentWake。
+			// intercom 的 send / ask / handover 一律拒绝（只保留 list / status / pending / reply 这些查询与答复动作），
+			// 避免出现第二条绕过同根校验的通道。
 			if (!["send", "ask", "handover"].includes(action)) return undefined;
-			const target = String(input.to ?? input.name ?? "").trim();
-			if (!target) return undefined; // cwd 模式：交给 pi-intercom 自己解析，下面按根判断不到就不拦
-			const mine = myRoot();
-			if (!mine) {
-				return {
-					block: true,
-					reason:
-						"本会话没有 process-tree 根（NO ROOT），按用户 2026-12-31 立规不得向其它会话派活。请从带根的前端会话重新发起。",
-				};
-			}
-			const theirs = rootOfTarget(target);
-			if (!theirs) {
-				return {
-					block: true,
-					reason: `无法确认「${target}」与本会话同根（没有 process-tree 归属记录），按规则拒绝派活。先让它从本会话派生（agentCall dir=…）再联系。`,
-				};
-			}
-			if (theirs !== mine) {
-				return {
-					block: true,
-					reason: `跨 process-tree 被拒绝：「${target}」属于另一棵树（root ${theirs.slice(0, 8)}…），本会话 root ${mine.slice(0, 8)}…。只能派给同根节点。`,
-				};
-			}
+			return {
+				block: true,
+				reason:
+					"intercom 的 send / ask / handover 已停用：派活统一走 agentCall（mode=send 通知、mode=ask 等回复）；" +
+					"离线会话用 agentWake（带 dir）唤醒。intercom 仅保留 list / status / pending / reply 这些查询与答复动作。",
+			};
 		} catch {
 			// 守卫自身异常不阻断工具调用
 		}
