@@ -31,6 +31,7 @@ pi 加载扩展时**只要有一个文件解析失败就 `exit(1)`**——打印
 - **工作流与终端解耦**：全部工作流功能在 Ghostty 与 cmux 里都能正常运行；**pi 扩展不开 cmux 面板**（`/turn-diff view|render` 一律在会话里给文本，终端无关）；cmux 专属的视觉 / 布局操作走 **cmux 自己的 CLI 子命令**（搬 tab 进新分屏：`cmux split-move`，cmux v0.65.2.2-r40 起的原生子命令；原 pi 扩展与 `patch/split-move/move.sh` 封装已移除、归档在 `patch/_retired/split-move/`）。
 - **禁止主动启动或驱动 VSCode**：不执行 `code` / `codef` / `open -a` 打开 VSCode；要用户「自己看一眼」时给 `Ghostty / cmux` 里的操作路径。
 - **视觉面板只留一个最终版（2026-12-31 用户立）**：`cmux markdown open <path>` 每调一次就新开一个面板、**没有复用参数**，所以同一文件改了内容**不要重新打开**——面板自带文件监听实时刷新，改完自动更新即可；确实开重了，用 `cmux list-panels` 找重复的 `surface`、`cmux close-surface --surface surface:<id>` 关掉旧的，只留最新那个。用户原话：「我搞不清楚哪个是旧的了，以后这种情况你应该只留一个最终版给我」。同理适用于 `cmux diff` 等会开新面板的命令。
+- **不擅自改用户布局（2026-12-31 用户立）**：开面板前先 `cmux list-panes` / `cmux list-panels` 看现有布局，**保持用户原来的方向与位置**（文档原来在左边就先开左边：`cmux markdown open <path> --direction left --focus false`，开好再关旧的），默认 `--direction right` 会把面板摆到右边、搬动已有的视觉位置；开完用 `cmux shot --out /tmp/…` 截图确认布局对得上再向用户交差。
 - **配置镜像**：`~/.config/cmux/*`（light-cmux）的镜像在 `agents-infra/apps/`（权威源是 `~/.config/…`；改完跑 `apps/publish.sh` 收集、`apps/check.sh` 校验）。Ghostty 自身的配置自 2026-12-28 起不再镜像。
 - **Orca 已弃用（2026-12-27 用户决定）**：不再使用 Orca；Orca 专用扩展（`orca-agent-status` / `orca-prefill` / `orca-titlebar-spinner`）已改名 `.disabled`、`agentCall` 的 Orca 通道已移除，待用户卸载 Orca。
 
