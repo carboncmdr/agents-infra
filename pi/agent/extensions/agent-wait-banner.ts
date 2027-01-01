@@ -347,13 +347,16 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 	 */
 	const syncWaitNodes = (): void => {
 		if (!mySessionId) return;
-		const desired = new Map<string, string>(); // 节点 id → 等待对象
-		for (const [key, wait] of pendingSends) desired.set(waitNodeId(key), wait.peer);
-		for (const [key, wait] of pendingAsks) desired.set(waitNodeId(key), wait.peer);
-		for (const [key, wait] of pendingLateWaits) desired.set(waitNodeId(key), wait.peer);
+		// 2027-01-01 用户：send 模式只是「送达通知」，对方不回复，不能显示成「等待回复」；
+		// 只有 ask（等回复）与 lateWait 才写等待节点，且用「等待」措辞；send 用「送达中」措辞。
+		const desired = new Map<string, { peer: string; label: string }>();
+		for (const [key, wait] of pendingSends) desired.set(waitNodeId(key), { peer: wait.peer, label: `Sending to ${wait.peer}…` });
+		for (const [key, wait] of pendingAsks) desired.set(waitNodeId(key), { peer: wait.peer, label: `Waiting for ${wait.peer} response` });
+		for (const [key, wait] of pendingLateWaits) desired.set(waitNodeId(key), { peer: wait.peer, label: `Waiting for ${wait.peer} response` });
 		try {
 			mkdirSync(TREE_DIR, { recursive: true });
-			for (const [id, peer] of desired) {
+			for (const [id, entry] of desired) {
+				const { peer, label } = entry;
 				try {
 					writeFileSync(
 						join(TREE_DIR, `${id}.json`),
@@ -363,7 +366,7 @@ export default function agentWaitBanner(pi: ExtensionAPI) {
 								root: myTreeRoot,
 								session: mySessionId,
 								peer,
-								label: `Waiting for ${peer} response`,
+								label,
 								updatedAt: Date.now(),
 							},
 							null,
