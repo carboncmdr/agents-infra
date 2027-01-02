@@ -1,8 +1,8 @@
 {
   "lastChangelogVersion": "1.12.0",
   "theme": "dark",
-  "defaultProvider": "tokenplus",
-  "defaultModel": "deepseek/deepseek-v4.1-flash-1017",
+  "defaultProvider": "magpie",
+  "defaultModel": "group/ds-1214-max-free-then-tokenplus-ds-1017-high",
   "defaultThinkingLevel": "high",
   "quietStartup": false,
   "cursorStyle": "hardware",

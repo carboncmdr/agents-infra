@@ -129,9 +129,11 @@ export default function (pi: ExtensionAPI) {
 					const statsLeft = parts.join(" ");
 
 					// 右侧：模型服务商 + 模型名 + thinking 级别（与内置 footer 同规则）
+					// magpie 路由组（group/*）的档位由组内成员各自固定，pi 这边的 thinking 级别不作数，不显示级别
 					const modelName = ctx.model?.id ?? "no-model";
+					const isMagpieGroup = ctx.model?.provider === "magpie" && modelName.startsWith("group/");
 					let right = modelName;
-					if (ctx.model?.reasoning) {
+					if (ctx.model?.reasoning && !isMagpieGroup) {
 						const level = ctx.thinkingLevel || "off";
 						right = `${modelName} \u2022 ${level === "off" ? "thinking off" : level}`;
 					}
