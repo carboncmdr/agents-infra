@@ -626,6 +626,8 @@ function isOmpRuntime(): boolean {
 }
 
 function resolveHookPath(ompRuntime: boolean): string {
+  const customPath = process.env.ORCA_CUSTOM_HOOK_PATH
+  if (customPath && customPath.startsWith('/hook/custom/pi/')) return customPath
   // Bare-shell OMP may run inside a configured Pi pane.
   if (ompRuntime) return '/hook/omp'
   return CONFIGURED_HOOK_PATH
@@ -1130,6 +1132,13 @@ export default function (pi): void {
   }
   pi.on('session_switch', onOmpSessionChange)
   pi.on('session_branch', onOmpSessionChange)
+  onStatus('session_clear', (_event, ctx) => {
+    if (!isOmpRuntime()) return
+    const settled = !lifecycleState.waiting && !isTurnInFlight()
+    closeOutRun()
+    updateRuntimeOmpSessionMetadata(ctx)
+    if (settled) post('agent_end', { session_boundary: true, ...ompUnwrittenSessionFields(lifecycleState) }, true)
+  })
   onStatus('session_shutdown', (event) => {
     clearPendingAgentEndCheck()
     clearHeldTurnRepostCheck()
@@ -1395,10 +1404,12 @@ export default function (pi): void {
     if (!ompPlanReview || ompPlanReview.reviewId !== event.reviewId) return
     ompPlanReview.stopInput()
     ompPlanReview = null
-    let isIdle = true
+    let isIdle = !isTurnInFlight()
     try {
       if (typeof ctx?.isIdle === 'function') isIdle = ctx.isIdle() === true
     } catch {}
+    // OMP can be idle while its subagents still own the run.
+    isIdle &&= !isHeldByChildren()
     post('plan_review_resolved', { is_idle: isIdle })
   })
 
